@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>VICE-86 — 141 Labs | Dual Zero-GC Blood Wasm Synth &amp; 3D Stage</title>
-  <meta name="description" content="VICE-86 by 141 Labs — A 1986 Miami Synthwave polyphonic analog hardware synthesizer, LinnDrum workstation &amp; real-time 3D visualizer powered by Zero-GC Blood WebAssembly." />
+  <title>VICE-86 — 141 Labs | 3D Hardware Synth &amp; Zero-GC Blood Wasm</title>
+  <meta name="description" content="VICE-86 by 141 Labs — A tactile 3D 1986 Miami Synthwave polyphonic analog hardware synthesizer, LinnDrum workstation &amp; real-time Outrun visualizer powered by Zero-GC Blood WebAssembly." />
   <meta name="theme-color" content="#070412" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd166'/%3E%3Cstop offset='0.5' stop-color='%23ff2e93'/%3E%3Cstop offset='1' stop-color='%2300f0ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%230b0618'/%3E%3Ccircle cx='32' cy='32' r='20' fill='url(%23g)'/%3E%3Crect x='10' y='36' width='44' height='3' fill='%230b0618'/%3E%3Crect x='10' y='43' width='44' height='4' fill='%230b0618'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,450 +12,562 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@600;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="crt-on">
+<body class="crt-on cam-tilt">
+  <!-- Studio Midnight Atmosphere & Audio-Reactive Horizon Glow -->
   <div class="sky-backdrop" aria-hidden="true"></div>
+  <div class="sky-pulse" id="skyPulse" aria-hidden="true"></div>
+  <div class="studio-desk-surface" aria-hidden="true"></div>
 
-  <main class="synth-shell">
-    <!-- Woodgrain / Anodized End-Cheek Left -->
-    <div class="end-cheek end-cheek-left" aria-hidden="true">
-      <span class="screw screw-top"></span>
-      <span class="screw screw-mid"></span>
-      <span class="screw screw-bot"></span>
-    </div>
+  <!-- 3D Perspective Studio Stage -->
+  <div class="studio-stage" id="studioStage">
+    <div class="synth-rig" id="synthRig">
+      <!-- Grounded 3D Studio Desk Shadow & Audio-Reactive Neon Underglow -->
+      <div class="desk-shadow" id="deskShadow" aria-hidden="true"></div>
+      <div class="chassis-underglow" id="chassisUnderglow" aria-hidden="true">
+        <div class="underglow-warm"></div>
+        <div class="underglow-cool"></div>
+      </div>
 
-    <!-- Main Hardware Chassis -->
-    <div class="chassis">
-      <!-- Top Metallic Trim Strip -->
-      <div class="pinstripe-top" aria-hidden="true"></div>
-
-      <!-- HEADER & BRANDING -->
-      <header class="synth-header">
-        <div class="brand-lockup">
-          <div class="wordmark-wrap">
-            <h1 class="wordmark" data-text="VICE-86">VICE-86</h1>
-            <span class="model-tag">MODEL 86-L</span>
-          </div>
-          <p class="subtitle">POLYPHONIC ANALOG SYNTHESIZER + 3D STAGE // ZERO-GC BLOOD WASM</p>
+      <main class="synth-shell">
+        <!-- Sculpted 3D Walnut End-Cheek Left -->
+        <div class="end-cheek end-cheek-left" aria-hidden="true">
+          <div class="cheek-side cheek-side-left"></div>
+          <span class="screw screw-top"></span>
+          <span class="screw screw-mid"></span>
+          <span class="screw screw-bot"></span>
         </div>
 
-        <div class="header-right">
-          <div class="labs-badge" title="141 Labs — Miami Audio Division">
-            <span class="labs-dot" aria-hidden="true"></span>
-            <span class="labs-name">141 LABS</span>
-            <span class="labs-div">MIAMI AUDIO DIV.</span>
+        <!-- Main Brushed Anodized 3D Hardware Chassis -->
+        <div class="chassis" id="synthChassis">
+          <!-- GPU-Composited Specular Light Sheen & Prism Rim Lighting -->
+          <div class="chassis-fx-layer" aria-hidden="true">
+            <div class="chassis-specular" id="chassisSpecular"></div>
+            <div class="chassis-rim-glow"></div>
           </div>
 
-          <div class="status-pills">
-            <button id="crtToggle" class="hw-pill active" type="button" aria-pressed="true" title="Toggle CRT Scanlines">
-              <span class="pill-led"></span>CRT
-            </button>
-            <div id="midiBadge" class="hw-pill static" title="Web MIDI Input Status">
-              <span class="pill-led"></span><span id="midiText">MIDI</span>
-            </div>
-            <div id="audioBadge" class="hw-pill static" title="Blood Wasm AudioWorklet Engine">
-              <span class="pill-led"></span><span id="audioText">STANDBY</span>
-            </div>
-          </div>
-        </div>
-      </header>
+          <!-- Top Sunset Metallic Prism Trim Strip -->
+          <div class="pinstripe-top" aria-hidden="true"></div>
 
-      <!-- TOP VISUAL STAGE: CRT MONITOR (SCOPE + PRISM-3D BLOOD WASM) -->
-      <section class="visual-stage" aria-label="Visual Stage and Telemetry">
-        <div class="crt-bezel">
-          <!-- Monitor Top Bezel Mode Bar -->
-          <div class="crt-mode-bar">
-            <div class="mode-bar-left">
-              <span class="bezel-label">VISUAL STAGE</span>
-              <div class="stage-mode-group" role="group" aria-label="Visual Stage Mode">
-                <button class="stage-mode-btn" type="button" data-stage-mode="scope" aria-pressed="false" title="CRT Dual-Trace Oscilloscope &amp; Horizon (Shift+1)">
-                  <span class="mode-led"></span>SCOPE
+          <!-- HEADER, 3D CAMERA SWITCHER & 141 LABS BRANDING -->
+          <header class="synth-header">
+            <div class="brand-lockup">
+              <div class="wordmark-wrap">
+                <h1 class="wordmark" data-text="VICE-86">VICE-86</h1>
+                <span class="model-tag">MODEL 86-L</span>
+              </div>
+              <p class="subtitle">POLYPHONIC ANALOG SYNTHESIZER // ZERO-GC BLOOD WASM</p>
+            </div>
+
+            <div class="header-right">
+              <!-- 3D Camera Angle Switcher -->
+              <div class="camera-switcher" role="group" aria-label="3D Camera Angle">
+                <span class="cam-icon" aria-hidden="true">◈</span>
+                <button class="cam-btn active" type="button" data-camera="tilt" aria-pressed="true" title="Ergonomic 3D Tilt with live spring cursor parallax">TILT 3D</button>
+                <button class="cam-btn" type="button" data-camera="showcase" aria-pressed="false" title="Hero 3D Showcase — play live or drag backdrop to orbit">SHOWCASE</button>
+                <button class="cam-btn" type="button" data-camera="flat" aria-pressed="false" title="Dead-on 0° studio mixing view">STUDIO FLAT</button>
+              </div>
+
+              <div class="labs-badge" title="141 Labs — Miami Audio Division">
+                <span class="labs-dot" aria-hidden="true"></span>
+                <span class="labs-name">141 LABS</span>
+                <span class="labs-div">MIAMI AUDIO DIV.</span>
+              </div>
+
+              <div class="status-pills">
+                <button id="crtToggle" class="hw-pill active" type="button" aria-pressed="true" title="Toggle CRT Scanlines">
+                  <span class="pill-led"></span>CRT
                 </button>
-                <button class="stage-mode-btn active" type="button" data-stage-mode="geo" aria-pressed="true" title="Blood Wasm 3D Morphing Geometry (Shift+2)">
-                  <span class="mode-led"></span>3D GEO
-                </button>
-                <button class="stage-mode-btn" type="button" data-stage-mode="cards" aria-pressed="false" title="Blood Wasm 3D Spatial Preset Cards (Shift+3)">
-                  <span class="mode-led"></span>3D CARDS
-                </button>
-                <button class="stage-mode-btn" type="button" data-stage-mode="outrun" aria-pressed="false" title="Blood Wasm 3D Outrun Canyon Flight (Shift+4)">
-                  <span class="mode-led"></span>3D OUTRUN
-                </button>
+                <div id="midiBadge" class="hw-pill static" title="Web MIDI Input Status">
+                  <span class="pill-led"></span><span id="midiText">MIDI</span>
+                </div>
+                <div id="audioBadge" class="hw-pill static" title="Blood Wasm AudioWorklet Engine">
+                  <span class="pill-led"></span><span id="audioText">STANDBY</span>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <!-- RECESSED CURVED 3D CRT MONITOR (CLEAN 2-MODE SYNTH STAGE) -->
+          <section class="visual-stage" aria-label="CRT Visual Stage and Telemetry">
+            <div class="crt-bezel">
+              <!-- Monitor Top Bezel Mode Bar -->
+              <div class="crt-mode-bar">
+                <div class="mode-bar-left">
+                  <span class="bezel-label">CRT DISPLAY</span>
+                  <div class="stage-mode-group" role="group" aria-label="CRT Visualizer Mode">
+                    <button class="stage-mode-btn active" type="button" data-stage-mode="scope" aria-pressed="true" title="Dual-Trace Oscilloscope &amp; Leonida Sunset Horizon (Shift+1)">
+                      <span class="mode-led"></span>SCOPE
+                    </button>
+                    <button class="stage-mode-btn" type="button" data-stage-mode="outrun" aria-pressed="false" title="Zero-GC Blood Wasm 3D Outrun Canyon Flight (Shift+2)">
+                      <span class="mode-led"></span>3D OUTRUN
+                    </button>
+                  </div>
+                </div>
+
+                <div class="mode-bar-right">
+                  <span class="stage-kbd-hint" aria-hidden="true"><kbd>SHIFT</kbd>+<kbd>1–2</kbd></span>
+                  <button id="stageExpandBtn" class="stage-expand-btn" type="button" aria-pressed="false" title="Expand CRT Stage Height">
+                    <span id="stageExpandIcon">⤢</span>
+                    <span id="stageExpandText">EXPAND</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Physical Recessed 3D Monitor Hood -->
+              <div class="crt-hood">
+                <div class="crt-screen mode-scope" id="crtScreen">
+                  <canvas id="scopeCanvas" width="1120" height="196"></canvas>
+                  <canvas id="gl3dCanvas" width="1120" height="278"></canvas>
+                  <canvas id="wire3dCanvas" width="1120" height="278"></canvas>
+                  <div class="crt-scanlines" aria-hidden="true"></div>
+                  <div class="crt-vignette" aria-hidden="true"></div>
+                  <div class="crt-glass-reflection" id="crtGlassReflection" aria-hidden="true"></div>
+                  <div class="crt-boot-beam" id="crtBootBeam" aria-hidden="true"></div>
+
+                  <!-- CRT Overlay Labels -->
+                  <div class="crt-hud crt-hud-tl">
+                    <span class="hud-preset-num" id="hudPresetNum">P01</span>
+                    <span class="hud-preset-name" id="hudPresetName">OCEAN DRIVE</span>
+                  </div>
+                  <div class="crt-hud crt-hud-tr">
+                    <span class="trace-tag trace-l" id="hudTraceL">CH-L</span>
+                    <span class="trace-tag trace-r" id="hudTraceR">CH-R</span>
+                    <span class="trace-tag trace-3d" id="hud3dTag">PRISM 3D</span>
+                    <span class="hud-note" id="hudNote">READY</span>
+                  </div>
+                  <div class="crt-hud crt-hud-bl">
+                    <span id="hudModeLabel">LEONIDA HORIZON SCOPE • DUAL-TRACE CRT</span>
+                  </div>
+                  <div class="crt-hud crt-hud-br">
+                    <span id="hudGrooveState">GROOVE IDLE</span>
+                  </div>
+
+                  <!-- Contextual 3D Outrun Flight Controls (visible only in 3D OUTRUN mode) -->
+                  <div class="stage-3d-controls" id="stage3dControls" role="toolbar" aria-label="3D Outrun Flight Controls">
+                    <div class="ctrl-3d-context">
+                      <div class="ctrl-group" id="ctrl3dOutrun" role="group" aria-label="Outrun Flight Speed">
+                        <button class="ctrl-pill active" type="button" id="outrunCruiseBtn" aria-pressed="true">CRUISE</button>
+                        <button class="ctrl-pill accent-magenta" type="button" id="outrunTurboBtn" aria-pressed="false">TURBO</button>
+                        <span class="ctrl-hint">DRAG TO BANK</span>
+                      </div>
+                    </div>
+
+                    <div class="ctrl-3d-shared">
+                      <button class="ctrl-pill led-pill active" type="button" id="wireToggleBtn" aria-pressed="true" title="Toggle Neon Wireframe Overlay">
+                        <span class="ctrl-led"></span>WIRE
+                      </button>
+                      <button class="ctrl-pill palette-pill" type="button" id="paletteCycleBtn" title="Cycle 3D Color Palette">
+                        <span class="palette-swatch swatch-0" id="paletteSwatch"></span>
+                        <span id="paletteName">MIAMI</span>
+                      </button>
+                      <button class="ctrl-pill" type="button" id="resetViewBtn" title="Reset Flight View (Double-click stage)">RESET</button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="mode-bar-right">
-              <span class="stage-kbd-hint" aria-hidden="true"><kbd>SHIFT</kbd>+<kbd>1–4</kbd></span>
-              <button id="stageExpandBtn" class="stage-expand-btn" type="button" aria-pressed="false" title="Expand Visual Stage Height">
-                <span id="stageExpandIcon">⤢</span>
-                <span id="stageExpandText">EXPAND 3D</span>
+            <!-- Subtle Audio-Reactive CRT Phosphor Spill onto Control Surface -->
+            <div class="crt-spill" id="crtSpill" aria-hidden="true"></div>
+
+            <!-- ZERO-GC PROOF TELEMETRY STRIP (VFD READOUT) -->
+            <div class="vfd-strip" role="status" aria-live="off">
+              <div class="vfd-cell vfd-engine">
+                <span class="vfd-label">ENGINE</span>
+                <span class="vfd-value cyan"><span class="vfd-pulse"></span>BLOOD ×2</span>
+              </div>
+              <div class="vfd-divider" aria-hidden="true"></div>
+              <div class="vfd-cell">
+                <span class="vfd-label">GC</span>
+                <span class="vfd-value emerald">0 PAUSE</span>
+              </div>
+              <div class="vfd-divider" aria-hidden="true"></div>
+              <div class="vfd-cell">
+                <span class="vfd-label">WASM</span>
+                <span class="vfd-value gold" id="telWasm">AUDIO -- • 3D --</span>
+              </div>
+              <div class="vfd-divider" aria-hidden="true"></div>
+              <div class="vfd-cell">
+                <span class="vfd-label">DSP</span>
+                <span class="vfd-value cyan" id="telDsp">-- µs</span>
+              </div>
+              <div class="vfd-divider" aria-hidden="true"></div>
+              <div class="vfd-cell">
+                <span class="vfd-label">3D</span>
+                <span class="vfd-value magenta" id="tel3d">SCOPE 60Hz</span>
+              </div>
+              <div class="vfd-divider" aria-hidden="true"></div>
+              <div class="vfd-cell vfd-voices">
+                <span class="vfd-label">VOICES</span>
+                <div class="voice-meter">
+                  <span class="vfd-value magenta" id="telVoices">0/8</span>
+                  <div class="voice-pips" id="voicePips" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                    <span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+              </div>
+              <div class="vfd-divider" aria-hidden="true"></div>
+              <div class="vfd-cell">
+                <span class="vfd-label">AUDIO</span>
+                <span class="vfd-value" id="telRate">48kHz / 128f</span>
+              </div>
+              <div class="vfd-divider" aria-hidden="true"></div>
+              <div class="vfd-cell vfd-vu">
+                <span class="vfd-label">OUT</span>
+                <div class="vu-meters" aria-hidden="true">
+                  <div class="vu-bar"><span class="vu-ch">L</span><div class="vu-track"><div class="vu-fill" id="vuL"></div></div></div>
+                  <div class="vu-bar"><span class="vu-ch">R</span><div class="vu-track"><div class="vu-fill" id="vuR"></div></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- MASTER PRESET & TRANSPORT DECK -->
+          <section class="master-deck" aria-label="Presets and Transport">
+            <!-- 5 Instant Miami Presets -->
+            <div class="preset-bank" role="group" aria-label="Miami Presets">
+              <button class="preset-btn active" type="button" data-preset="0">
+                <span class="preset-led"></span>
+                <span class="preset-num">01</span>
+                <span class="preset-title">OCEAN DRIVE</span>
+                <span class="preset-meta">108 BPM • Am</span>
+              </button>
+              <button class="preset-btn" type="button" data-preset="1">
+                <span class="preset-led"></span>
+                <span class="preset-num">02</span>
+                <span class="preset-title">LEONIDA NIGHTS</span>
+                <span class="preset-meta">118 BPM • Dm</span>
+              </button>
+              <button class="preset-btn" type="button" data-preset="2">
+                <span class="preset-led"></span>
+                <span class="preset-num">03</span>
+                <span class="preset-title">STARFISH ISLAND</span>
+                <span class="preset-meta">94 BPM • Fm</span>
+              </button>
+              <button class="preset-btn" type="button" data-preset="3">
+                <span class="preset-led"></span>
+                <span class="preset-num">04</span>
+                <span class="preset-title">MALIBU CLUB</span>
+                <span class="preset-meta">122 BPM • Cm</span>
+              </button>
+              <button class="preset-btn" type="button" data-preset="4">
+                <span class="preset-led"></span>
+                <span class="preset-num">05</span>
+                <span class="preset-title">NEON PALMS</span>
+                <span class="preset-meta">100 BPM • Em</span>
               </button>
             </div>
-          </div>
 
-          <div class="crt-screen mode-3d" id="crtScreen">
-            <canvas id="scopeCanvas" width="1120" height="210"></canvas>
-            <canvas id="gl3dCanvas" width="1120" height="292"></canvas>
-            <canvas id="wire3dCanvas" width="1120" height="292"></canvas>
-            <div class="crt-scanlines" aria-hidden="true"></div>
-            <div class="crt-vignette" aria-hidden="true"></div>
+            <!-- Transport & Master Controls -->
+            <div class="transport-bar">
+              <button id="playGrooveBtn" class="groove-btn" type="button" aria-pressed="false">
+                <span class="groove-icon" id="grooveIcon">▶</span>
+                <span class="groove-text" id="grooveLabel">PLAY MIAMI GROOVE</span>
+                <kbd class="groove-kbd">SPACE</kbd>
+              </button>
 
-            <!-- CRT Overlay Labels -->
-            <div class="crt-hud crt-hud-tl">
-              <span class="hud-preset-num" id="hudPresetNum">P01</span>
-              <span class="hud-preset-name" id="hudPresetName">OCEAN DRIVE</span>
-            </div>
-            <div class="crt-hud crt-hud-tr">
-              <span class="trace-tag trace-l" id="hudTraceL">CH-L</span>
-              <span class="trace-tag trace-r" id="hudTraceR">CH-R</span>
-              <span class="trace-tag trace-3d" id="hud3dTag">PRISM 3D</span>
-              <span class="hud-note" id="hudNote">READY</span>
-            </div>
-            <div class="crt-hud crt-hud-bl">
-              <span id="hudModeLabel">PRISM-3D // MORPHING GEOMETRY • DRAG TO ORBIT</span>
-            </div>
-            <div class="crt-hud crt-hud-br">
-              <span id="hudGrooveState">GROOVE IDLE</span>
-            </div>
-
-            <!-- Contextual Floating 3D Control Strip (Bottom Bezel, visible in 3D modes) -->
-            <div class="stage-3d-controls" id="stage3dControls" role="toolbar" aria-label="3D Stage Controls">
-              <div class="ctrl-3d-context">
-                <!-- 3D GEO Shapes -->
-                <div class="ctrl-group" id="ctrl3dGeo" role="group" aria-label="3D Geometry Shape">
-                  <button class="ctrl-pill active" type="button" data-shape="0">TORUS</button>
-                  <button class="ctrl-pill" type="button" data-shape="1">CRYSTAL</button>
-                  <button class="ctrl-pill" type="button" data-shape="2">SPHERE</button>
-                  <button class="ctrl-pill" type="button" data-shape="3">4D CUBE</button>
-                </div>
-
-                <!-- 3D CARDS Carousel (Synced with Presets 01..05) -->
-                <div class="ctrl-group hidden" id="ctrl3dCards" role="group" aria-label="3D Spatial Preset Cards">
-                  <button class="ctrl-pill" type="button" id="cardPrevBtn" title="Previous Preset Card">◀ PREV</button>
-                  <span class="card-pill-label" id="cardActiveLabel">01 OCEAN DRIVE</span>
-                  <button class="ctrl-pill" type="button" id="cardNextBtn" title="Next Preset Card">NEXT ▶</button>
-                  <button class="ctrl-pill accent-gold" type="button" id="cardFlipBtn" aria-pressed="false" title="Flip Card 180°">FLIP 180°</button>
-                </div>
-
-                <!-- 3D OUTRUN Flight Controls -->
-                <div class="ctrl-group hidden" id="ctrl3dOutrun" role="group" aria-label="Outrun Flight Speed">
-                  <button class="ctrl-pill active" type="button" id="outrunCruiseBtn" aria-pressed="true">CRUISE</button>
-                  <button class="ctrl-pill accent-magenta" type="button" id="outrunTurboBtn" aria-pressed="false">TURBO</button>
-                  <span class="ctrl-hint">DRAG TO BANK</span>
-                </div>
-              </div>
-
-              <div class="ctrl-3d-shared">
-                <button class="ctrl-pill led-pill active" type="button" id="wireToggleBtn" aria-pressed="true" title="Toggle Neon Wireframe Overlay">
-                  <span class="ctrl-led"></span>WIRE
+              <div class="transport-group">
+                <button id="drumsToggle" class="led-switch active" type="button" aria-pressed="true">
+                  <span class="sw-led"></span>
+                  <span>DRUMS</span>
                 </button>
-                <button class="ctrl-pill palette-pill" type="button" id="paletteCycleBtn" title="Cycle 3D Color Palette">
-                  <span class="palette-swatch swatch-0" id="paletteSwatch"></span>
-                  <span id="paletteName">MIAMI</span>
+                <button id="bassToggle" class="led-switch active" type="button" aria-pressed="true">
+                  <span class="sw-led"></span>
+                  <span>BASS</span>
                 </button>
-                <button class="ctrl-pill" type="button" id="resetViewBtn" title="Reset 3D Camera (Double-click stage)">RESET</button>
+              </div>
+
+              <div class="arp-group" role="group" aria-label="Arpeggiator Mode">
+                <span class="micro-label">ARP</span>
+                <div class="seg-buttons">
+                  <button class="seg-btn active" type="button" data-arp="0">OFF</button>
+                  <button class="seg-btn" type="button" data-arp="1">UP</button>
+                  <button class="seg-btn" type="button" data-arp="2">DN</button>
+                  <button class="seg-btn" type="button" data-arp="3">U·D</button>
+                </div>
+              </div>
+
+              <div class="bpm-control" title="Drag vertically or use +/- to change BPM (70–150)">
+                <span class="micro-label">TEMPO</span>
+                <div class="bpm-widget">
+                  <button id="bpmDown" class="bpm-step" type="button" aria-label="Decrease BPM">−</button>
+                  <div id="bpmReadout" class="bpm-screen" role="spinbutton" tabindex="0" aria-label="BPM" aria-valuemin="70" aria-valuemax="150" aria-valuenow="108">
+                    <span id="bpmNum">108</span>
+                    <span class="bpm-unit">BPM</span>
+                  </div>
+                  <button id="bpmUp" class="bpm-step" type="button" aria-label="Increase BPM">+</button>
+                </div>
+              </div>
+
+              <div class="master-right">
+                <div class="knob-unit compact" data-knob data-param="17" data-min="0" data-max="1" data-value="0.78" data-default="0.78" data-format="pct" data-color="gold" data-label="MASTER"></div>
+                <button id="panicBtn" class="panic-btn" type="button" title="All Notes Off (Esc)">
+                  <span class="panic-dot"></span>
+                  <span>PANIC</span>
+                </button>
               </div>
             </div>
-          </div>
-        </div>
+          </section>
 
-        <!-- ZERO-GC PROOF TELEMETRY STRIP (VFD READOUT) -->
-        <div class="vfd-strip" role="status" aria-live="off">
-          <div class="vfd-cell vfd-engine">
-            <span class="vfd-label">ENGINE</span>
-            <span class="vfd-value cyan"><span class="vfd-pulse"></span>BLOOD ×2</span>
-          </div>
-          <div class="vfd-divider" aria-hidden="true"></div>
-          <div class="vfd-cell">
-            <span class="vfd-label">GC</span>
-            <span class="vfd-value emerald">0 PAUSE</span>
-          </div>
-          <div class="vfd-divider" aria-hidden="true"></div>
-          <div class="vfd-cell">
-            <span class="vfd-label">WASM</span>
-            <span class="vfd-value gold" id="telWasm">AUDIO -- • 3D --</span>
-          </div>
-          <div class="vfd-divider" aria-hidden="true"></div>
-          <div class="vfd-cell">
-            <span class="vfd-label">DSP</span>
-            <span class="vfd-value cyan" id="telDsp">-- µs</span>
-          </div>
-          <div class="vfd-divider" aria-hidden="true"></div>
-          <div class="vfd-cell">
-            <span class="vfd-label">3D</span>
-            <span class="vfd-value magenta" id="tel3d">--T • --µs</span>
-          </div>
-          <div class="vfd-divider" aria-hidden="true"></div>
-          <div class="vfd-cell vfd-voices">
-            <span class="vfd-label">VOICES</span>
-            <div class="voice-meter">
-              <span class="vfd-value magenta" id="telVoices">0/8</span>
-              <div class="voice-pips" id="voicePips" aria-hidden="true">
-                <span></span><span></span><span></span><span></span>
-                <span></span><span></span><span></span><span></span>
+          <!-- MODULAR HARDWARE SYNTH PANEL -->
+          <section class="synth-modules" aria-label="Synthesizer Controls">
+            <!-- MODULE 1: OSCILLATOR -->
+            <div class="module mod-osc" data-module="0">
+              <div class="module-cal-sweep" aria-hidden="true"></div>
+              <div class="module-header">
+                <span class="mod-index">01</span>
+                <h2>OSCILLATOR</h2>
+                <span class="mod-sub">DCO • POLYBLEP</span>
+              </div>
+
+              <div class="wave-selector" role="group" aria-label="Oscillator Waveform">
+                <button class="wave-btn active" type="button" data-wave="0" title="Sawtooth">
+                  <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 11 L14 3 L14 11 L26 3" /></svg>
+                  <span>SAW</span>
+                </button>
+                <button class="wave-btn" type="button" data-wave="1" title="Pulse / PWM">
+                  <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 11 L2 3 L12 3 L12 11 L20 11 L20 3 L26 3" /></svg>
+                  <span>PULSE</span>
+                </button>
+                <button class="wave-btn" type="button" data-wave="2" title="Triangle">
+                  <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 10 L8 3 L14 11 L20 3 L26 10" /></svg>
+                  <span>TRI</span>
+                </button>
+                <button class="wave-btn" type="button" data-wave="3" title="SuperSaw (3x Detuned)">
+                  <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 11 L12 3 L12 11 L22 3 M6 11 L16 3 L16 11 L26 3" /></svg>
+                  <span>SUPER</span>
+                </button>
+              </div>
+
+              <div class="knob-row knob-row-3">
+                <div class="knob-unit" data-knob data-param="1" data-min="0" data-max="1" data-value="0.28" data-default="0.28" data-format="pct" data-color="cyan" data-label="DETUNE"></div>
+                <div class="knob-unit" data-knob data-param="2" data-min="0" data-max="1" data-value="0.35" data-default="0.35" data-format="pct" data-color="cyan" data-label="SUB"></div>
+                <div class="knob-unit" data-knob data-param="3" data-min="0.05" data-max="0.95" data-value="0.50" data-default="0.50" data-format="pct" data-color="cyan" data-label="PWM"></div>
               </div>
             </div>
-          </div>
-          <div class="vfd-divider" aria-hidden="true"></div>
-          <div class="vfd-cell">
-            <span class="vfd-label">AUDIO</span>
-            <span class="vfd-value" id="telRate">48kHz / 128f</span>
-          </div>
-          <div class="vfd-divider" aria-hidden="true"></div>
-          <div class="vfd-cell vfd-vu">
-            <span class="vfd-label">OUT</span>
-            <div class="vu-meters" aria-hidden="true">
-              <div class="vu-bar"><span class="vu-ch">L</span><div class="vu-track"><div class="vu-fill" id="vuL"></div></div></div>
-              <div class="vu-bar"><span class="vu-ch">R</span><div class="vu-track"><div class="vu-fill" id="vuR"></div></div></div>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      <!-- MASTER PRESET & TRANSPORT DECK -->
-      <section class="master-deck" aria-label="Presets and Transport">
-        <!-- 5 Instant Miami Presets -->
-        <div class="preset-bank" role="group" aria-label="Miami Presets">
-          <button class="preset-btn active" type="button" data-preset="0">
-            <span class="preset-led"></span>
-            <span class="preset-num">01</span>
-            <span class="preset-title">OCEAN DRIVE</span>
-            <span class="preset-meta">108 BPM • Am</span>
-          </button>
-          <button class="preset-btn" type="button" data-preset="1">
-            <span class="preset-led"></span>
-            <span class="preset-num">02</span>
-            <span class="preset-title">LEONIDA NIGHTS</span>
-            <span class="preset-meta">118 BPM • Dm</span>
-          </button>
-          <button class="preset-btn" type="button" data-preset="2">
-            <span class="preset-led"></span>
-            <span class="preset-num">03</span>
-            <span class="preset-title">STARFISH ISLAND</span>
-            <span class="preset-meta">94 BPM • Fm</span>
-          </button>
-          <button class="preset-btn" type="button" data-preset="3">
-            <span class="preset-led"></span>
-            <span class="preset-num">04</span>
-            <span class="preset-title">MALIBU CLUB</span>
-            <span class="preset-meta">122 BPM • Cm</span>
-          </button>
-          <button class="preset-btn" type="button" data-preset="4">
-            <span class="preset-led"></span>
-            <span class="preset-num">05</span>
-            <span class="preset-title">NEON PALMS</span>
-            <span class="preset-meta">100 BPM • Em</span>
-          </button>
-        </div>
-
-        <!-- Transport & Master Controls -->
-        <div class="transport-bar">
-          <button id="playGrooveBtn" class="groove-btn" type="button" aria-pressed="false">
-            <span class="groove-icon" id="grooveIcon">▶</span>
-            <span class="groove-text" id="grooveLabel">PLAY MIAMI GROOVE</span>
-            <kbd class="groove-kbd">SPACE</kbd>
-          </button>
-
-          <div class="transport-group">
-            <button id="drumsToggle" class="led-switch active" type="button" aria-pressed="true">
-              <span class="sw-led"></span>
-              <span>DRUMS</span>
-            </button>
-            <button id="bassToggle" class="led-switch active" type="button" aria-pressed="true">
-              <span class="sw-led"></span>
-              <span>BASS</span>
-            </button>
-          </div>
-
-          <div class="arp-group" role="group" aria-label="Arpeggiator Mode">
-            <span class="micro-label">ARP</span>
-            <div class="seg-buttons">
-              <button class="seg-btn active" type="button" data-arp="0">OFF</button>
-              <button class="seg-btn" type="button" data-arp="1">UP</button>
-              <button class="seg-btn" type="button" data-arp="2">DN</button>
-              <button class="seg-btn" type="button" data-arp="3">U·D</button>
-            </div>
-          </div>
-
-          <div class="bpm-control" title="Drag vertically or use +/- to change BPM (70–150)">
-            <span class="micro-label">TEMPO</span>
-            <div class="bpm-widget">
-              <button id="bpmDown" class="bpm-step" type="button" aria-label="Decrease BPM">−</button>
-              <div id="bpmReadout" class="bpm-screen" role="spinbutton" tabindex="0" aria-label="BPM" aria-valuemin="70" aria-valuemax="150" aria-valuenow="108">
-                <span id="bpmNum">108</span>
-                <span class="bpm-unit">BPM</span>
+            <!-- MODULE 2: 24dB LADDER FILTER + LIVE INTERACTIVE FREQUENCY RESPONSE -->
+            <div class="module mod-filter" data-module="1">
+              <div class="module-cal-sweep" aria-hidden="true"></div>
+              <div class="module-header">
+                <span class="mod-index">02</span>
+                <h2>24dB LADDER</h2>
+                <span class="mod-sub">VCF • 4-POLE</span>
               </div>
-              <button id="bpmUp" class="bpm-step" type="button" aria-label="Increase BPM">+</button>
+
+              <!-- Live 24dB/oct Lowpass Response Monitor -->
+              <div class="mini-graph-screen filter-graph" aria-hidden="true">
+                <svg id="filterGraphSvg" viewBox="0 0 200 54" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="filterFillGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#ff7b3b" stop-opacity="0.42" />
+                      <stop offset="65%" stop-color="#ff2e93" stop-opacity="0.16" />
+                      <stop offset="100%" stop-color="#ff2e93" stop-opacity="0.01" />
+                    </linearGradient>
+                    <linearGradient id="filterStrokeGrad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#ffd166" />
+                      <stop offset="55%" stop-color="#ff7b3b" />
+                      <stop offset="100%" stop-color="#ff2e93" />
+                    </linearGradient>
+                  </defs>
+                  <!-- Subtle Log Frequency Grid -->
+                  <g class="graph-grid">
+                    <line x1="48" y1="2" x2="48" y2="52" />
+                    <line x1="104" y1="2" x2="104" y2="52" />
+                    <line x1="160" y1="2" x2="160" y2="52" />
+                    <line x1="2" y1="28" x2="198" y2="28" />
+                  </g>
+                  <!-- Envelope-Modulated Target Curve -->
+                  <path id="filterEnvPath" class="graph-env-ghost" d="" />
+                  <!-- Active 24dB Ladder Area & Curve -->
+                  <path id="filterFillPath" fill="url(#filterFillGrad)" d="" />
+                  <path id="filterCurvePath" class="graph-main-stroke" stroke="url(#filterStrokeGrad)" d="" />
+                  <!-- Resonant Cutoff Dot -->
+                  <circle id="filterPeakGlow" class="graph-dot-glow" cx="120" cy="24" r="6" />
+                  <circle id="filterPeakDot" class="graph-dot" cx="120" cy="24" r="2.6" />
+                </svg>
+                <div class="mini-graph-hud">
+                  <span class="graph-tag">24dB LPF</span>
+                  <span class="graph-val" id="filterGraphReadout">1.7 kHz</span>
+                </div>
+              </div>
+
+              <div class="knob-grid-2x2">
+                <div class="knob-unit" data-knob data-param="4" data-min="0" data-max="1" data-value="0.62" data-default="0.62" data-format="hz" data-color="coral" data-label="CUTOFF"></div>
+                <div class="knob-unit" data-knob data-param="5" data-min="0" data-max="0.95" data-value="0.26" data-default="0.26" data-format="pct" data-color="coral" data-label="RESO"></div>
+                <div class="knob-unit" data-knob data-param="6" data-min="0" data-max="1" data-value="0.48" data-default="0.48" data-format="pct" data-color="magenta" data-label="ENV AMT"></div>
+                <div class="knob-unit" data-knob data-param="7" data-min="0" data-max="1" data-value="0.22" data-default="0.22" data-format="pct" data-color="magenta" data-label="DRIVE"></div>
+              </div>
             </div>
-          </div>
 
-          <div class="master-right">
-            <div class="knob-unit compact" data-knob data-param="17" data-min="0" data-max="1" data-value="0.78" data-default="0.78" data-format="pct" data-color="gold" data-label="MASTER"></div>
-            <button id="panicBtn" class="panic-btn" type="button" title="All Notes Off (Esc)">
-              <span class="panic-dot"></span>
-              <span>PANIC</span>
-            </button>
-          </div>
-        </div>
-      </section>
+            <!-- MODULE 3: ENVELOPE (LIVE ADSR CURVE + SCULPTED 3D JUNO FADERS) -->
+            <div class="module mod-env" data-module="2">
+              <div class="module-cal-sweep" aria-hidden="true"></div>
+              <div class="module-header">
+                <span class="mod-index">03</span>
+                <h2>ENVELOPE</h2>
+                <span class="mod-sub">ENV • ADSR</span>
+              </div>
 
-      <!-- MODULAR HARDWARE SYNTH PANEL -->
-      <section class="synth-modules" aria-label="Synthesizer Controls">
-        <!-- MODULE 1: OSCILLATOR -->
-        <div class="module mod-osc">
-          <div class="module-header">
-            <span class="mod-index">01</span>
-            <h2>OSCILLATOR</h2>
-            <span class="mod-sub">DCO • POLYBLEP</span>
-          </div>
+              <!-- Live Morphing ADSR Envelope Monitor -->
+              <div class="mini-graph-screen adsr-graph" id="adsrGraphScreen" aria-hidden="true">
+                <svg id="adsrGraphSvg" viewBox="0 0 200 54" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="adsrFillGrad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.34" />
+                      <stop offset="55%" stop-color="#ff2e93" stop-opacity="0.28" />
+                      <stop offset="100%" stop-color="#ff7b3b" stop-opacity="0.14" />
+                    </linearGradient>
+                    <linearGradient id="adsrStrokeGrad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#00f0ff" />
+                      <stop offset="50%" stop-color="#ff2e93" />
+                      <stop offset="100%" stop-color="#ffd166" />
+                    </linearGradient>
+                  </defs>
+                  <g class="graph-grid">
+                    <line x1="50" y1="2" x2="50" y2="52" />
+                    <line x1="100" y1="2" x2="100" y2="52" />
+                    <line x1="150" y1="2" x2="150" y2="52" />
+                    <line x1="2" y1="28" x2="198" y2="28" />
+                  </g>
+                  <path id="adsrFillPath" fill="url(#adsrFillGrad)" d="" />
+                  <path id="adsrCurvePath" class="graph-main-stroke" stroke="url(#adsrStrokeGrad)" d="" />
+                  <circle id="adsrDotA" class="graph-dot cyan" cx="24" cy="18" r="2.3" />
+                  <circle id="adsrDotD" class="graph-dot magenta" cx="76" cy="24" r="2.3" />
+                  <circle id="adsrDotS" class="graph-dot magenta" cx="140" cy="24" r="2.3" />
+                </svg>
+                <div class="mini-graph-hud">
+                  <span class="graph-tag">ADSR</span>
+                  <span class="graph-val" id="adsrGraphReadout">GATE READY</span>
+                </div>
+              </div>
 
-          <div class="wave-selector" role="group" aria-label="Oscillator Waveform">
-            <button class="wave-btn active" type="button" data-wave="0" title="Sawtooth">
-              <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 11 L14 3 L14 11 L26 3" /></svg>
-              <span>SAW</span>
-            </button>
-            <button class="wave-btn" type="button" data-wave="1" title="Pulse / PWM">
-              <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 11 L2 3 L12 3 L12 11 L20 11 L20 3 L26 3" /></svg>
-              <span>PULSE</span>
-            </button>
-            <button class="wave-btn" type="button" data-wave="2" title="Triangle">
-              <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 10 L8 3 L14 11 L20 3 L26 10" /></svg>
-              <span>TRI</span>
-            </button>
-            <button class="wave-btn" type="button" data-wave="3" title="SuperSaw (3x Detuned)">
-              <svg viewBox="0 0 28 14" aria-hidden="true"><path d="M2 11 L12 3 L12 11 L22 3 M6 11 L16 3 L16 11 L26 3" /></svg>
-              <span>SUPER</span>
-            </button>
-          </div>
-
-          <div class="knob-row knob-row-3">
-            <div class="knob-unit" data-knob data-param="1" data-min="0" data-max="1" data-value="0.28" data-default="0.28" data-format="pct" data-color="cyan" data-label="DETUNE"></div>
-            <div class="knob-unit" data-knob data-param="2" data-min="0" data-max="1" data-value="0.35" data-default="0.35" data-format="pct" data-color="cyan" data-label="SUB"></div>
-            <div class="knob-unit" data-knob data-param="3" data-min="0.05" data-max="0.95" data-value="0.50" data-default="0.50" data-format="pct" data-color="cyan" data-label="PWM"></div>
-          </div>
-        </div>
-
-        <!-- MODULE 2: 24dB LADDER FILTER -->
-        <div class="module mod-filter">
-          <div class="module-header">
-            <span class="mod-index">02</span>
-            <h2>24dB LADDER</h2>
-            <span class="mod-sub">VCF • SATURATED</span>
-          </div>
-
-          <div class="knob-grid-2x2">
-            <div class="knob-unit" data-knob data-param="4" data-min="0" data-max="1" data-value="0.62" data-default="0.62" data-format="hz" data-color="coral" data-label="CUTOFF"></div>
-            <div class="knob-unit" data-knob data-param="5" data-min="0" data-max="0.95" data-value="0.26" data-default="0.26" data-format="pct" data-color="coral" data-label="RESO"></div>
-            <div class="knob-unit" data-knob data-param="6" data-min="0" data-max="1" data-value="0.48" data-default="0.48" data-format="pct" data-color="magenta" data-label="ENV AMT"></div>
-            <div class="knob-unit" data-knob data-param="7" data-min="0" data-max="1" data-value="0.22" data-default="0.22" data-format="pct" data-color="magenta" data-label="DRIVE"></div>
-          </div>
-        </div>
-
-        <!-- MODULE 3: ENVELOPE (ADSR VERTICAL JUNO FADERS) -->
-        <div class="module mod-env">
-          <div class="module-header">
-            <span class="mod-index">03</span>
-            <h2>ENVELOPE</h2>
-            <span class="mod-sub">ENV • ADSR</span>
-          </div>
-
-          <div class="fader-bank">
-            <div class="fader-unit" data-fader data-param="8" data-min="0" data-max="1" data-value="0.08" data-default="0.08" data-format="ms" data-label="ATK"></div>
-            <div class="fader-unit" data-fader data-param="9" data-min="0" data-max="1" data-value="0.42" data-default="0.42" data-format="ms" data-label="DEC"></div>
-            <div class="fader-unit" data-fader data-param="10" data-min="0" data-max="1" data-value="0.65" data-default="0.65" data-format="pct" data-label="SUS"></div>
-            <div class="fader-unit" data-fader data-param="11" data-min="0" data-max="1" data-value="0.38" data-default="0.38" data-format="ms" data-label="REL"></div>
-          </div>
-        </div>
-
-        <!-- MODULE 4: VICE FX -->
-        <div class="module mod-fx">
-          <div class="module-header">
-            <span class="mod-index">04</span>
-            <h2>VICE FX</h2>
-            <span class="mod-sub">BBD • TAPE • HALL</span>
-          </div>
-
-          <div class="chorus-bar" role="group" aria-label="Juno BBD Chorus Mode">
-            <span class="micro-label">CHORUS</span>
-            <div class="chorus-buttons">
-              <button class="chorus-btn" type="button" data-chorus="0">OFF</button>
-              <button class="chorus-btn active" type="button" data-chorus="1">I</button>
-              <button class="chorus-btn" type="button" data-chorus="2">II</button>
+              <div class="fader-bank">
+                <div class="fader-unit" data-fader data-param="8" data-min="0" data-max="1" data-value="0.08" data-default="0.08" data-format="ms" data-label="ATK"></div>
+                <div class="fader-unit" data-fader data-param="9" data-min="0" data-max="1" data-value="0.42" data-default="0.42" data-format="ms" data-label="DEC"></div>
+                <div class="fader-unit" data-fader data-param="10" data-min="0" data-max="1" data-value="0.65" data-default="0.65" data-format="pct" data-label="SUS"></div>
+                <div class="fader-unit" data-fader data-param="11" data-min="0" data-max="1" data-value="0.38" data-default="0.38" data-format="ms" data-label="REL"></div>
+              </div>
             </div>
-          </div>
 
-          <div class="knob-grid-2x2">
-            <div class="knob-unit" data-knob data-param="13" data-min="0" data-max="1" data-value="0.28" data-default="0.28" data-format="pct" data-color="magenta" data-label="ECHO MIX"></div>
-            <div class="knob-unit" data-knob data-param="14" data-min="0" data-max="1" data-value="0.46" data-default="0.46" data-format="pct" data-color="magenta" data-label="ECHO TIME"></div>
-            <div class="knob-unit" data-knob data-param="15" data-min="0" data-max="1" data-value="0.38" data-default="0.38" data-format="pct" data-color="cyan" data-label="NEON HALL"></div>
-            <div class="knob-unit" data-knob data-param="16" data-min="0" data-max="1" data-value="0.18" data-default="0.18" data-format="pct" data-color="gold" data-label="WOBBLE"></div>
-          </div>
-        </div>
-      </section>
+            <!-- MODULE 4: VICE FX -->
+            <div class="module mod-fx" data-module="3">
+              <div class="module-cal-sweep" aria-hidden="true"></div>
+              <div class="module-header">
+                <span class="mod-index">04</span>
+                <h2>VICE FX</h2>
+                <span class="mod-sub">BBD • TAPE • HALL</span>
+              </div>
 
-      <!-- 16-STEP LINNDRUM PATTERN MATRIX -->
-      <section class="drum-section" aria-label="16-Step LinnDrum Pattern Matrix">
-        <div class="section-bar">
-          <div class="module-header inline">
-            <span class="mod-index">05</span>
-            <h2>LINNDRUM // 16-STEP MATRIX</h2>
-            <span class="mod-sub">CLICK TRACK LABEL TO AUDITION</span>
-          </div>
-          <div class="drum-actions">
-            <span class="step-readout" id="stepReadout">STEP 01 / 16</span>
-            <button id="drumClearBtn" class="mini-hw-btn" type="button" title="Clear all drum steps">CLEAR</button>
-            <button id="drumReloadBtn" class="mini-hw-btn" type="button" title="Restore active preset pattern">RESET PAT</button>
-          </div>
-        </div>
+              <div class="chorus-bar" role="group" aria-label="Juno BBD Chorus Mode">
+                <span class="micro-label">CHORUS</span>
+                <div class="chorus-buttons">
+                  <button class="chorus-btn" type="button" data-chorus="0">OFF</button>
+                  <button class="chorus-btn active" type="button" data-chorus="1">I</button>
+                  <button class="chorus-btn" type="button" data-chorus="2">II</button>
+                </div>
+              </div>
 
-        <div class="drum-matrix" id="drumMatrix">
-          <!-- Populated cleanly by app.js -->
-        </div>
-      </section>
-
-      <!-- PLAYABLE 2-OCTAVE HARDWARE KEYBOARD -->
-      <section class="keyboard-section" aria-label="2-Octave Hardware Keyboard">
-        <div class="keyboard-bar">
-          <div class="module-header inline">
-            <span class="mod-index">06</span>
-            <h2>KEYBOARD</h2>
-            <span class="mod-sub">GLISSANDO • TOUCH • COMPUTER KEYS • MIDI</span>
-          </div>
-          <div class="kbd-controls">
-            <div class="oct-control">
-              <span class="micro-label">OCTAVE</span>
-              <button id="octDown" class="mini-hw-btn" type="button" title="Octave Down ([)">−</button>
-              <span id="octReadout" class="oct-display">C3 – C5</span>
-              <button id="octUp" class="mini-hw-btn" type="button" title="Octave Up (])">+</button>
+              <div class="knob-grid-2x2">
+                <div class="knob-unit" data-knob data-param="13" data-min="0" data-max="1" data-value="0.28" data-default="0.28" data-format="pct" data-color="magenta" data-label="ECHO MIX"></div>
+                <div class="knob-unit" data-knob data-param="14" data-min="0" data-max="1" data-value="0.46" data-default="0.46" data-format="pct" data-color="magenta" data-label="ECHO TIME"></div>
+                <div class="knob-unit" data-knob data-param="15" data-min="0" data-max="1" data-value="0.38" data-default="0.38" data-format="pct" data-color="cyan" data-label="NEON HALL"></div>
+                <div class="knob-unit" data-knob data-param="16" data-min="0" data-max="1" data-value="0.18" data-default="0.18" data-format="pct" data-color="gold" data-label="WOBBLE"></div>
+              </div>
             </div>
-            <div class="kbd-hints" aria-hidden="true">
-              <span><kbd>Z</kbd>–<kbd>M</kbd> LOW</span>
-              <span><kbd>Q</kbd>–<kbd>I</kbd> HIGH</span>
-              <span><kbd>[</kbd><kbd>]</kbd> OCT</span>
+          </section>
+
+          <!-- 16-STEP 3D SILICONE LINNDRUM PATTERN MATRIX -->
+          <section class="drum-section" aria-label="16-Step LinnDrum Pattern Matrix">
+            <div class="section-bar">
+              <div class="module-header inline">
+                <span class="mod-index">05</span>
+                <h2>LINNDRUM // 16-STEP MATRIX</h2>
+                <span class="mod-sub">CLICK TRACK LABEL TO AUDITION • DRAG TO PAINT</span>
+              </div>
+              <div class="drum-actions">
+                <span class="step-readout" id="stepReadout">STEP 01 / 16</span>
+                <button id="drumClearBtn" class="mini-hw-btn" type="button" title="Clear all drum steps">CLEAR</button>
+                <button id="drumReloadBtn" class="mini-hw-btn" type="button" title="Restore active preset pattern">RESET PAT</button>
+              </div>
             </div>
-          </div>
+
+            <div class="drum-matrix" id="drumMatrix">
+              <!-- Populated cleanly by app.js -->
+            </div>
+          </section>
+
+          <!-- PLAYABLE 2-OCTAVE 3D MECHANICAL HINGED KEYBOARD -->
+          <section class="keyboard-section" aria-label="2-Octave Hardware Keyboard">
+            <div class="keyboard-bar">
+              <div class="module-header inline">
+                <span class="mod-index">06</span>
+                <h2>KEYBOARD</h2>
+                <span class="mod-sub">3D HINGED KEYS • GLISSANDO • COMPUTER KEYS • MIDI</span>
+              </div>
+              <div class="kbd-controls">
+                <div class="oct-control">
+                  <span class="micro-label">OCTAVE</span>
+                  <button id="octDown" class="mini-hw-btn" type="button" title="Octave Down ([)">−</button>
+                  <span id="octReadout" class="oct-display">C3 – C5</span>
+                  <button id="octUp" class="mini-hw-btn" type="button" title="Octave Up (])">+</button>
+                </div>
+                <div class="kbd-hints" aria-hidden="true">
+                  <span><kbd>Z</kbd>–<kbd>M</kbd> LOW</span>
+                  <span><kbd>Q</kbd>–<kbd>I</kbd> HIGH</span>
+                  <span><kbd>[</kbd><kbd>]</kbd> OCT</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="keybed-recess">
+              <div class="red-felt" aria-hidden="true"></div>
+              <div id="keyboard" class="keyboard" role="application" aria-label="Synthesizer Piano Keyboard">
+                <!-- 25 3D Hinged Keys (C..C) generated by app.js -->
+              </div>
+            </div>
+          </section>
+
+          <!-- HARDWARE FOOTER -->
+          <footer class="synth-footer">
+            <span class="footer-credit">Crafted by <strong>141 Labs</strong> • Powered by Zero-GC <strong>Blood WebAssembly</strong></span>
+            <span class="footer-spec">8-VOICE LADDER SYNTH • DUAL-WASM CRT &amp; OUTRUN 3D • ZERO HEAP ALLOCS</span>
+          </footer>
         </div>
 
-        <div class="keybed-recess">
-          <div class="red-felt" aria-hidden="true"></div>
-          <div id="keyboard" class="keyboard" role="application" aria-label="Synthesizer Piano Keyboard">
-            <!-- 25 Keys (C..C) generated by app.js -->
-          </div>
+        <!-- Sculpted 3D Walnut End-Cheek Right -->
+        <div class="end-cheek end-cheek-right" aria-hidden="true">
+          <div class="cheek-side cheek-side-right"></div>
+          <span class="screw screw-top"></span>
+          <span class="screw screw-mid"></span>
+          <span class="screw screw-bot"></span>
         </div>
-      </section>
 
-      <!-- HARDWARE FOOTER -->
-      <footer class="synth-footer">
-        <span class="footer-credit">Crafted by <strong>141 Labs</strong> • Powered by Zero-GC <strong>Blood WebAssembly</strong></span>
-        <span class="footer-spec">8-VOICE LADDER SYNTH • WEBGL2 + PRISM-3D WASM • ZERO HEAP ALLOCS</span>
-      </footer>
+        <!-- Real Extruded 3D Hardware Front Apron & 141 Labs Serial Plate -->
+        <div class="chassis-front-lip" aria-hidden="true">
+          <div class="lip-cheek lip-cheek-left"></div>
+          <div class="lip-body">
+            <div class="lip-vents"><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="serial-plate">
+              <span class="serial-brand">141 LABS</span>
+              <span class="serial-sep">//</span>
+              <span class="serial-model">VICE-86 ANALOG WORKSTATION</span>
+              <span class="serial-sep">//</span>
+              <span class="serial-num">SN-860141 MIAMI</span>
+            </div>
+            <div class="lip-vents"><span></span><span></span><span></span><span></span><span></span></div>
+          </div>
+          <div class="lip-cheek lip-cheek-right"></div>
+        </div>
+      </main>
     </div>
 
-    <!-- Woodgrain / Anodized End-Cheek Right -->
-    <div class="end-cheek end-cheek-right" aria-hidden="true">
-      <span class="screw screw-top"></span>
-      <span class="screw screw-mid"></span>
-      <span class="screw screw-bot"></span>
+    <!-- Showcase Mode Orbit Hint -->
+    <div class="showcase-orbit-hint" id="showcaseOrbitHint" aria-hidden="true">
+      DRAG STUDIO BACKDROP TO ORBIT 3D • DOUBLE-CLICK TO RESET • ALL SYNTH CONTROLS LIVE
     </div>
-  </main>
+  </div>
 
   <script type="module" src="./app.js"></script>
 </body>

@@ -142,7 +142,7 @@ export class Prism3DRenderer {
     this.meta = null;
 
     // Mirrored UI/engine state (replayed automatically once Wasm resolves)
-    this.scene = 0;
+    this.scene = 2; // Default to 3D Outrun Canyon Flight
     this.shape = 0;
     this.palette = 0;
     this.cardIndex = 0;

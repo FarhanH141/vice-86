@@ -1,15 +1,15 @@
 /* ==========================================================================
-   VICE-86 — 141 Labs // Miami Synthwave 1986 Hardware Synthesizer
-   GTA 6 Leonida Neon Sunset × Roland Juno-106 / Jupiter-8 / LinnDrum Aesthetic
+   VICE-86 — 141 Labs // 3D Tactile Miami Synthwave Hardware Synthesizer
+   Blood Liquid Glass Prism Rim Lighting × Roland Juno-106 / Jupiter-8 / LinnDrum
    ========================================================================== */
 
 :root {
-  --sky-deep: #070412;
-  --sky-mid: #140929;
-  --chassis-dark: #13101d;
-  --chassis-panel: #1a1528;
-  --chassis-module: #151122;
-  --chassis-inset: #0d0a16;
+  --sky-deep: #060310;
+  --sky-mid: #130827;
+  --chassis-dark: #120e1c;
+  --chassis-panel: #191427;
+  --chassis-module: #141021;
+  --chassis-inset: #0b0814;
 
   --neon-magenta: #ff2e93;
   --neon-coral: #ff7b3b;
@@ -17,13 +17,19 @@
   --neon-cyan: #00f0ff;
   --neon-emerald: #26f7a6;
 
-  --text-primary: #f2eefc;
-  --text-secondary: #a89ec4;
-  --text-muted: #6f648d;
+  --text-primary: #f4f0ff;
+  --text-secondary: #aba1c9;
+  --text-muted: #70658f;
 
-  --border-metal: rgba(255, 255, 255, 0.085);
-  --border-bright: rgba(255, 255, 255, 0.16);
-  --shadow-inset: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+  --border-metal: rgba(255, 255, 255, 0.09);
+  --border-bright: rgba(255, 255, 255, 0.18);
+  --rim-warm: rgba(255, 110, 145, 0.34);
+  --rim-cool: rgba(0, 240, 255, 0.32);
+
+  /* Custom Motion Curves (Emil Design Engineering) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-snap: cubic-bezier(0.22, 1.12, 0.36, 1);
 
   --font-display: 'Orbitron', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Share Tech Mono', ui-monospace, SFMono-Regular, monospace;
@@ -50,135 +56,512 @@ body {
   -webkit-user-select: none;
 }
 
-/* Deep Miami Midnight Sky Backdrop */
+/* ==========================================================================
+   STUDIO MIDNIGHT ATMOSPHERE & AUDIO-REACTIVE HORIZON
+   ========================================================================== */
+
 .sky-backdrop {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 80% 45% at 50% -5%, rgba(255, 46, 147, 0.24), transparent 65%),
-    radial-gradient(ellipse 65% 40% at 85% 18%, rgba(255, 123, 59, 0.16), transparent 60%),
-    radial-gradient(ellipse 60% 40% at 15% 85%, rgba(0, 240, 255, 0.12), transparent 65%),
-    linear-gradient(180deg, var(--sky-deep) 0%, var(--sky-mid) 52%, #0a0518 100%);
+    radial-gradient(ellipse 75% 42% at 24% -4%, rgba(255, 46, 147, 0.22), transparent 64%),
+    radial-gradient(ellipse 65% 38% at 80% 10%, rgba(0, 240, 255, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 42% at 50% 96%, rgba(255, 123, 59, 0.11), transparent 65%),
+    linear-gradient(180deg, #060310 0%, #110824 50%, #080414 100%);
+}
+
+/* GPU-composited audio-reactive studio atmosphere bloom */
+.sky-pulse {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  background:
+    radial-gradient(ellipse 68% 36% at 32% 16%, rgba(255, 46, 147, 0.24), transparent 65%),
+    radial-gradient(ellipse 62% 36% at 72% 22%, rgba(0, 240, 255, 0.18), transparent 65%);
+}
+
+/* Subtle dark anodized studio desk horizon surface */
+.studio-desk-surface {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44vh;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 0%, rgba(12, 7, 24, 0.55) 26%, rgba(5, 3, 12, 0.92) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.03);
 }
 
 /* ==========================================================================
-   SYNTH HARDWARE SHELL & WOODGRAIN END-CHEEKS
+   3D PERSPECTIVE STUDIO STAGE & EXTRUDED HARDWARE CHASSIS
    ========================================================================== */
 
-.synth-shell {
+.studio-stage {
   position: relative;
   z-index: 1;
-  max-width: 1290px;
-  margin: 18px auto 26px;
-  padding: 0 14px;
+  width: 100%;
+  min-height: 100vh;
+  padding: 20px 24px 44px;
+  perspective: 1800px;
+  perspective-origin: 50% 42%;
   display: flex;
-  align-items: stretch;
-  filter: drop-shadow(0 28px 55px rgba(0, 0, 0, 0.78));
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  overflow-x: clip;
 }
 
+body.cam-showcase .studio-stage {
+  cursor: grab;
+  padding-top: 24px;
+  padding-bottom: 52px;
+}
+
+body.cam-showcase.orbiting .studio-stage {
+  cursor: grabbing;
+}
+
+.synth-rig {
+  position: relative;
+  width: 100%;
+  max-width: 1278px;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  /* Default resting angle set dynamically by JS spring engine; fallback for no-JS */
+  transform: rotateX(8deg);
+}
+
+/* Grounded 3D Studio Desk Shadow (sits physically behind/under chassis in Z) */
+.desk-shadow {
+  position: absolute;
+  inset: 14px 10px -10px 10px;
+  border-radius: 18px;
+  pointer-events: none;
+  transform: translate3d(0, 14px, -50px) scale(0.99);
+  background: radial-gradient(ellipse 92% 85% at 50% 55%, rgba(0, 0, 0, 0.92) 0%, rgba(3, 1, 9, 0.72) 60%, transparent 100%);
+  box-shadow: 0 34px 72px rgba(0, 0, 0, 0.85);
+  will-change: transform, opacity;
+}
+
+/* Dual-Tone Audio-Reactive Studio Floor Underglow (Warm Key Left + Cool Rim Right) */
+.chassis-underglow {
+  position: absolute;
+  inset: -4px -10px -14px -10px;
+  pointer-events: none;
+  transform: translate3d(0, 8px, -46px);
+  opacity: 0.42;
+  will-change: opacity, transform;
+}
+
+.underglow-warm,
+.underglow-cool {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+}
+
+.underglow-warm {
+  background: radial-gradient(ellipse 56% 52% at 22% 72%, rgba(255, 46, 147, 0.34), rgba(255, 123, 59, 0.12) 48%, transparent 74%);
+}
+
+.underglow-cool {
+  background: radial-gradient(ellipse 56% 52% at 78% 72%, rgba(0, 240, 255, 0.3), rgba(60, 120, 255, 0.08) 48%, transparent 74%);
+}
+
+/* Synth Shell: MUST keep preserve-3d (no filter / no overflow:hidden) */
+.synth-shell {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  transform-style: preserve-3d;
+  cursor: default;
+}
+
+/* ==========================================================================
+   SCULPTED 3D WALNUT END-CHEEKS + EXTRUDED 3D SIDE WALLS
+   ========================================================================== */
+
 .end-cheek {
-  width: 24px;
+  width: 26px;
   flex-shrink: 0;
   position: relative;
+  transform-style: preserve-3d;
   background:
     repeating-linear-gradient(
       90deg,
-      rgba(0, 0, 0, 0.16) 0px,
-      rgba(0, 0, 0, 0.16) 1px,
+      rgba(0, 0, 0, 0.22) 0px,
+      rgba(0, 0, 0, 0.22) 1px,
       transparent 1px,
       transparent 4px
     ),
-    linear-gradient(180deg, #4b2318 0%, #31140e 32%, #421c13 62%, #240e0a 100%);
-  border: 1px solid rgba(255, 195, 150, 0.16);
-  box-shadow:
-    inset 1px 0 0 rgba(255, 210, 175, 0.18),
-    inset -2px 0 6px rgba(0, 0, 0, 0.7);
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 175, 125, 0.05) 0px,
+      rgba(255, 175, 125, 0.05) 2px,
+      transparent 2px,
+      transparent 9px
+    ),
+    linear-gradient(180deg, #5c2a1b 0%, #3a1710 26%, #4d2015 58%, #280f0a 100%);
+  border: 1px solid rgba(255, 190, 145, 0.16);
 }
 
 .end-cheek-left {
-  border-radius: 11px 0 0 11px;
+  border-radius: 11px 0 0 4px;
   border-right: none;
+  /* Warm sunset magenta/coral studio key rim along left bevel */
+  box-shadow:
+    inset 1.5px 0 0 rgba(255, 165, 130, 0.42),
+    inset 0 1px 0 rgba(255, 120, 165, 0.35),
+    inset -3px 0 8px rgba(0, 0, 0, 0.78);
 }
 
 .end-cheek-right {
-  border-radius: 0 11px 11px 0;
+  border-radius: 0 11px 4px 0;
   border-left: none;
+  /* Electric cyan studio rim glint along right bevel */
+  box-shadow:
+    inset -1.5px 0 0 rgba(0, 240, 255, 0.36),
+    inset 0 1px 0 rgba(120, 240, 255, 0.3),
+    inset 3px 0 8px rgba(0, 0, 0, 0.78);
 }
 
+/* Genuine Extruded 3D Side Faces of the Walnut Cheeks (44px deep) */
+.cheek-side {
+  position: absolute;
+  top: 4px;
+  bottom: 0;
+  width: 44px;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.24) 0px,
+      rgba(0, 0, 0, 0.24) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(90deg, #2b100a 0%, #441c13 55%, #1d0a06 100%);
+}
+
+.cheek-side-left {
+  right: 100%;
+  transform-origin: right center;
+  transform: rotateY(-90deg);
+  border-right: 1px solid rgba(255, 135, 120, 0.32);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.75);
+}
+
+.cheek-side-right {
+  left: 100%;
+  transform-origin: left center;
+  transform: rotateY(90deg);
+  border-left: 1px solid rgba(0, 240, 255, 0.32);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.75);
+}
+
+/* Countersunk Machined Hardware Screws */
 .screw {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #8c8299, #25202e 70%);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.14);
+  background: radial-gradient(circle at 32% 30%, #b5abc6 0%, #494159 48%, #1a1624 85%);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.32),
+    0 1px 3px rgba(0, 0, 0, 0.9),
+    0 0 0 1.5px rgba(10, 4, 3, 0.85);
 }
+
+.screw::before,
 .screw::after {
   content: '';
   position: absolute;
-  inset: 3.5px 1.5px;
-  background: rgba(0, 0, 0, 0.75);
-  transform: rotate(-35deg);
+  top: 50%;
+  left: 50%;
+  background: rgba(8, 5, 14, 0.85);
+  border-radius: 1px;
+}
+.screw::before {
+  width: 6px;
+  height: 1.4px;
+  transform: translate(-50%, -50%) rotate(-32deg);
+}
+.screw::after {
+  width: 1.4px;
+  height: 6px;
+  transform: translate(-50%, -50%) rotate(-32deg);
 }
 .screw-top { top: 28px; }
 .screw-mid { top: 50%; }
 .screw-bot { bottom: 28px; }
 
-/* Main Brushed Gunmetal Chassis */
+/* ==========================================================================
+   MAIN BRUSHED ANODIZED CHASSIS + LIQUID GLASS PRISM RIM LIGHTING
+   ========================================================================== */
+
 .chassis {
   flex: 1;
   min-width: 0;
   position: relative;
+  transform-style: preserve-3d;
   background:
+    /* Fine horizontal brushed aluminum grain */
     repeating-linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.012) 0px,
-      rgba(255, 255, 255, 0.012) 1px,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
       transparent 1px,
       transparent 3px
     ),
-    linear-gradient(180deg, #1d182d 0%, #151122 18%, #130f1e 100%);
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
-  border-bottom: 2px solid #090611;
+    /* Dual-tone studio key + rim wash across dark anodized faceplate */
+    radial-gradient(ellipse 55% 32% at 14% 0%, rgba(255, 46, 147, 0.075), transparent 68%),
+    radial-gradient(ellipse 55% 32% at 86% 0%, rgba(0, 240, 255, 0.07), transparent 68%),
+    linear-gradient(180deg, #1f1930 0%, #161124 18%, #120e1e 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: 1px solid rgba(0, 240, 255, 0.16);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.8);
-  padding: 14px 18px 14px;
+    inset 1px 0 0 rgba(255, 110, 155, 0.2),
+    inset -1px 0 0 rgba(0, 240, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.85);
+  padding: 14px 18px 13px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
-/* Signature 80s Sunset Metallic Pinstripe Accent */
+/* Clipped GPU-Composited Faceplate Lighting Layer (keeps chassis preserve-3d intact!) */
+.chassis-fx-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 25;
+}
+
+/* Cursor-tracking glossy anodized specular orb (moved purely via transform: translate3d) */
+.chassis-specular {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 620px;
+  height: 440px;
+  margin-left: -310px;
+  margin-top: -220px;
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 260ms var(--ease-out);
+  background: radial-gradient(
+    ellipse 55% 48% at 50% 50%,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(0, 240, 255, 0.045) 34%,
+    rgba(255, 46, 147, 0.03) 56%,
+    transparent 74%
+  );
+  mix-blend-mode: screen;
+}
+
+.chassis-specular.visible {
+  opacity: 1;
+}
+
+/* Subtle dual-tone prism rim highlight along top chamfer */
+.chassis-rim-glow {
+  position: absolute;
+  inset: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(90deg, rgba(255, 46, 147, 0.14) 0%, transparent 18%, transparent 82%, rgba(0, 240, 255, 0.16) 100%);
+  mask-image: linear-gradient(180deg, black 0px, transparent 3px);
+  -webkit-mask-image: linear-gradient(180deg, black 0px, transparent 3px);
+}
+
+/* Signature 80s Sunset Metallic Prism Pinstripe */
 .pinstripe-top {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   height: 3px;
+  z-index: 26;
   background: linear-gradient(
     90deg,
-    var(--neon-cyan) 0%,
-    var(--neon-magenta) 38%,
-    var(--neon-coral) 72%,
-    var(--neon-gold) 100%
+    var(--neon-magenta) 0%,
+    var(--neon-coral) 32%,
+    var(--neon-gold) 56%,
+    var(--neon-cyan) 100%
   );
-  box-shadow: 0 0 16px rgba(255, 46, 147, 0.55);
+  box-shadow:
+    0 0 14px rgba(255, 46, 147, 0.55),
+    0 1px 12px rgba(0, 240, 255, 0.35);
 }
 
 /* ==========================================================================
-   HEADER & 141 LABS BRANDING
+   EXTRUDED 3D FRONT APRON / BOTTOM BEVEL + 141 LABS SERIAL PLATE
+   ========================================================================== */
+
+.chassis-front-lip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 36px;
+  display: flex;
+  align-items: stretch;
+  transform-origin: top center;
+  transform: rotateX(-38deg);
+  opacity: 1;
+  pointer-events: none;
+  transition: transform 240ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+
+body.cam-showcase .chassis-front-lip {
+  transform: rotateX(-34deg);
+}
+
+body.cam-flat .chassis-front-lip {
+  transform: rotateX(-90deg);
+  opacity: 0;
+}
+
+.lip-cheek {
+  width: 26px;
+  flex-shrink: 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.25) 0px,
+      rgba(0, 0, 0, 0.25) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(180deg, #3c1911 0%, #230d08 65%, #160704 100%);
+  border-top: 1px solid rgba(255, 180, 140, 0.22);
+  border-bottom: 1px solid #090302;
+}
+
+.lip-cheek-left {
+  border-left: 1px solid rgba(255, 120, 140, 0.3);
+  border-radius: 0 0 0 4px;
+}
+
+.lip-cheek-right {
+  border-right: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 0 0 4px 0;
+}
+
+.lip-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(180deg, #27203b 0%, #151024 38%, #0c0916 100%);
+  border-top: 1px solid rgba(0, 240, 255, 0.35);
+  border-bottom: 2px solid #05030a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 46, 147, 0.35),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.9);
+}
+
+.lip-vents {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lip-vents span {
+  width: 24px;
+  height: 5px;
+  border-radius: 3px;
+  background: #06040d;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.95);
+}
+
+.serial-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1b162a 0%, #0f0b19 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.75);
+  font-family: var(--font-vfd);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  color: var(--text-secondary);
+}
+
+.serial-brand {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--neon-gold);
+}
+
+.serial-sep {
+  color: rgba(255, 46, 147, 0.65);
+}
+
+.serial-num {
+  color: var(--neon-cyan);
+}
+
+/* Showcase Mode Orbit Hint */
+.showcase-orbit-hint {
+  margin-top: 46px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(15, 10, 28, 0.78);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-vfd);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  color: rgba(200, 245, 255, 0.82);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+
+body.cam-showcase .showcase-orbit-hint {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* ==========================================================================
+   HEADER, 3D CAMERA ANGLE SWITCHER & 141 LABS BRANDING
    ========================================================================== */
 
 .synth-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
   padding-top: 4px;
 }
@@ -198,7 +581,7 @@ body {
 .wordmark {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.55rem, 2.8vw, 2.15rem);
+  font-size: clamp(1.5rem, 2.5vw, 2.05rem);
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.12em;
@@ -206,40 +589,95 @@ body {
   background: linear-gradient(
     180deg,
     #ffffff 0%,
-    #e2f9ff 26%,
-    #ff88c6 54%,
+    #defaff 24%,
+    #ff88c6 52%,
     #ff2e93 74%,
     #ffd166 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 12px rgba(255, 46, 147, 0.45));
+  filter: drop-shadow(0 0 12px rgba(255, 46, 147, 0.48));
 }
 
 .model-tag {
   font-family: var(--font-vfd);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   letter-spacing: 0.16em;
   color: var(--neon-gold);
   background: rgba(255, 209, 102, 0.08);
-  border: 1px solid rgba(255, 209, 102, 0.28);
+  border: 1px solid rgba(255, 209, 102, 0.3);
   padding: 2px 7px;
   border-radius: 3px;
 }
 
 .subtitle {
   margin: 0;
-  font-size: 0.66rem;
-  letter-spacing: 0.2em;
+  font-size: 0.64rem;
+  letter-spacing: 0.19em;
   color: var(--text-secondary);
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   flex-wrap: wrap;
+}
+
+/* 3D Camera Angle Switcher Pill */
+.camera-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 3px 2px 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #0d0919 0%, #140f24 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(0, 240, 255, 0.12);
+}
+
+.cam-icon {
+  font-size: 0.7rem;
+  color: var(--neon-cyan);
+  margin-right: 4px;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.7);
+}
+
+.cam-btn {
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  cursor: pointer;
+  transition: color 130ms var(--ease-out), background 130ms var(--ease-out), border-color 130ms var(--ease-out), box-shadow 130ms var(--ease-out), transform 110ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cam-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.cam-btn:active {
+  transform: scale(0.96);
+}
+
+.cam-btn.active {
+  color: #ffffff;
+  background: linear-gradient(180deg, rgba(0, 240, 255, 0.24) 0%, rgba(255, 46, 147, 0.18) 100%);
+  border-color: rgba(0, 240, 255, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 0 12px rgba(0, 240, 255, 0.26);
 }
 
 .labs-badge {
@@ -247,10 +685,13 @@ body {
   align-items: center;
   gap: 7px;
   padding: 5px 10px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #272139 0%, #171324 100%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 6px rgba(0, 0, 0, 0.45);
+  border-radius: 5px;
+  background: linear-gradient(180deg, #28213b 0%, #171225 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset -1px 0 0 rgba(0, 240, 255, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
 .labs-dot {
@@ -263,50 +704,56 @@ body {
 
 .labs-name {
   font-family: var(--font-display);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   color: #ffffff;
 }
 
 .labs-div {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   letter-spacing: 0.12em;
   color: var(--text-secondary);
-  border-left: 1px solid rgba(255, 255, 255, 0.15);
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
   padding-left: 7px;
 }
 
 .status-pills {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .hw-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 9px;
+  padding: 5px 8px;
   border-radius: 4px;
-  background: #100c1a;
+  background: #0f0b19;
   border: 1px solid var(--border-metal);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.63rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+  transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
 }
 
 .hw-pill.static {
   cursor: default;
 }
 
-.hw-pill:not(.static):hover {
-  border-color: var(--border-bright);
-  color: var(--text-primary);
+@media (hover: hover) and (pointer: fine) {
+  .hw-pill:not(.static):hover {
+    border-color: var(--border-bright);
+    color: var(--text-primary);
+  }
+}
+
+.hw-pill:not(.static):active {
+  transform: scale(0.96);
 }
 
 .pill-led {
@@ -319,7 +766,7 @@ body {
 
 .hw-pill.active {
   color: var(--neon-cyan);
-  border-color: rgba(0, 240, 255, 0.35);
+  border-color: rgba(0, 240, 255, 0.4);
 }
 .hw-pill.active .pill-led {
   background: var(--neon-cyan);
@@ -328,7 +775,7 @@ body {
 
 .hw-pill.live {
   color: var(--neon-emerald);
-  border-color: rgba(38, 247, 166, 0.35);
+  border-color: rgba(38, 247, 166, 0.4);
 }
 .hw-pill.live .pill-led {
   background: var(--neon-emerald);
@@ -337,7 +784,7 @@ body {
 
 .hw-pill.error {
   color: #ff6b81;
-  border-color: rgba(255, 80, 110, 0.45);
+  border-color: rgba(255, 80, 110, 0.48);
 }
 .hw-pill.error .pill-led {
   background: #ff4d6d;
@@ -345,21 +792,27 @@ body {
 }
 
 /* ==========================================================================
-   CRT OSCILLOSCOPE STAGE & ZERO-GC VFD TELEMETRY STRIP
+   RECESSED CURVED 3D CRT MONITOR & ZERO-GC VFD TELEMETRY STRIP
    ========================================================================== */
 
 .visual-stage {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
+  position: relative;
 }
 
 .crt-bezel {
-  background: linear-gradient(180deg, #0c0916 0%, #171225 100%);
-  padding: 6px;
+  background: linear-gradient(180deg, #161125 0%, #0d0917 100%);
+  padding: 6px 8px 8px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-top-color: rgba(255, 130, 175, 0.28);
+  border-right-color: rgba(0, 240, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.85),
+    0 6px 18px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -372,7 +825,7 @@ body {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 2px 4px 1px;
+  padding: 1px 4px;
 }
 
 .mode-bar-left,
@@ -385,7 +838,7 @@ body {
 
 .bezel-label {
   font-family: var(--font-display);
-  font-size: 0.62rem;
+  font-size: 0.61rem;
   font-weight: 800;
   letter-spacing: 0.15em;
   color: var(--text-muted);
@@ -397,31 +850,37 @@ body {
   gap: 3px;
   padding: 2px;
   border-radius: 6px;
-  background: #090612;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.8);
+  background: #080510;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
 }
 
 .stage-mode-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-display);
-  font-size: 0.64rem;
+  font-size: 0.63rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   cursor: pointer;
-  transition: color 120ms ease, background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  transition: color 120ms var(--ease-out), background 120ms var(--ease-out), border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 110ms var(--ease-out);
 }
 
-.stage-mode-btn:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.05);
+@media (hover: hover) and (pointer: fine) {
+  .stage-mode-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.stage-mode-btn:active {
+  transform: scale(0.97);
 }
 
 .mode-led {
@@ -434,9 +893,9 @@ body {
 
 .stage-mode-btn.active {
   color: #ffffff;
-  background: linear-gradient(180deg, rgba(255, 46, 147, 0.32) 0%, rgba(255, 46, 147, 0.14) 100%);
-  border-color: rgba(255, 46, 147, 0.65);
-  box-shadow: 0 0 12px rgba(255, 46, 147, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  background: linear-gradient(180deg, rgba(255, 46, 147, 0.34) 0%, rgba(255, 46, 147, 0.14) 100%);
+  border-color: rgba(255, 46, 147, 0.7);
+  box-shadow: 0 0 12px rgba(255, 46, 147, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .stage-mode-btn.active .mode-led {
@@ -445,9 +904,9 @@ body {
 }
 
 .stage-mode-btn.active[data-stage-mode="scope"] {
-  background: linear-gradient(180deg, rgba(0, 240, 255, 0.26) 0%, rgba(0, 240, 255, 0.1) 100%);
-  border-color: rgba(0, 240, 255, 0.6);
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+  background: linear-gradient(180deg, rgba(0, 240, 255, 0.28) 0%, rgba(0, 240, 255, 0.11) 100%);
+  border-color: rgba(0, 240, 255, 0.68);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .stage-mode-btn.active[data-stage-mode="scope"] .mode-led {
@@ -469,7 +928,7 @@ body {
   padding: 1px 4px;
   border-radius: 3px;
   background: #1b162c;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.13);
   color: var(--text-secondary);
 }
 
@@ -479,46 +938,69 @@ body {
   gap: 5px;
   padding: 5px 10px;
   border-radius: 5px;
-  background: linear-gradient(180deg, #231d37 0%, #161124 100%);
-  border: 1px solid rgba(0, 240, 255, 0.3);
+  background: linear-gradient(180deg, #241d38 0%, #151023 100%);
+  border: 1px solid rgba(0, 240, 255, 0.34);
   color: var(--neon-cyan);
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.09em;
   cursor: pointer;
-  transition: all 130ms ease;
+  transition: border-color 130ms var(--ease-out), background 130ms var(--ease-out), color 130ms var(--ease-out), box-shadow 130ms var(--ease-out), transform 110ms var(--ease-out);
 }
 
-.stage-expand-btn:hover {
-  border-color: rgba(0, 240, 255, 0.7);
-  background: linear-gradient(180deg, #2b2345 0%, #1c152e 100%);
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.22);
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .stage-expand-btn:hover {
+    border-color: rgba(0, 240, 255, 0.72);
+    background: linear-gradient(180deg, #2c2447 0%, #1c152f 100%);
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.24);
+    color: #ffffff;
+  }
+}
+
+.stage-expand-btn:active {
+  transform: scale(0.96);
 }
 
 .stage-expand-btn.active {
-  border-color: rgba(255, 209, 102, 0.65);
+  border-color: rgba(255, 209, 102, 0.7);
   color: var(--neon-gold);
-  background: linear-gradient(180deg, rgba(255, 209, 102, 0.18) 0%, rgba(255, 123, 59, 0.08) 100%);
-  box-shadow: 0 0 12px rgba(255, 209, 102, 0.2);
+  background: linear-gradient(180deg, rgba(255, 209, 102, 0.2) 0%, rgba(255, 123, 59, 0.09) 100%);
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.24);
+}
+
+/* Deep Physical Recessed 3D Monitor Hood */
+.crt-hood {
+  position: relative;
+  padding: 7px 7px 6px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #05030b 0%, #0d0919 60%, #19132b 100%);
+  border: 1px solid rgba(0, 0, 0, 0.95);
+  box-shadow:
+    inset 0 10px 18px rgba(0, 0, 0, 0.96),
+    inset 4px 0 10px rgba(0, 0, 0, 0.85),
+    inset -4px 0 10px rgba(0, 0, 0, 0.85),
+    inset 0 -1px 0 rgba(0, 240, 255, 0.2),
+    0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .crt-screen {
   position: relative;
   width: 100%;
-  height: 184px;
+  height: 190px;
   border-radius: 7px;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse 80% 72% at 50% 48%, #15092b 0%, #090418 58%, #04020c 100%);
-  border: 1px solid rgba(0, 240, 255, 0.18);
-  box-shadow: inset 0 0 32px rgba(0, 0, 0, 0.88);
-  transition: height 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: clip;
+  background: radial-gradient(ellipse 84% 76% at 50% 48%, #15092b 0%, #080416 60%, #03010a 100%);
+  border: 1px solid rgba(0, 240, 255, 0.24);
+  box-shadow:
+    inset 0 0 36px rgba(0, 0, 0, 0.92),
+    inset 0 2px 12px rgba(0, 0, 0, 0.85),
+    0 0 16px rgba(0, 240, 255, 0.08);
+  transition: height 280ms var(--ease-out);
 }
 
 .crt-screen.mode-3d {
-  height: 292px;
+  height: 274px;
   cursor: grab;
   touch-action: none;
 }
@@ -528,7 +1010,7 @@ body {
 }
 
 .crt-screen.expanded {
-  height: 458px;
+  height: 416px;
 }
 
 #scopeCanvas,
@@ -569,8 +1051,8 @@ body {
   transition: opacity 200ms ease;
   background: repeating-linear-gradient(
     180deg,
-    rgba(0, 0, 0, 0.2) 0px,
-    rgba(0, 0, 0, 0.2) 1px,
+    rgba(0, 0, 0, 0.22) 0px,
+    rgba(0, 0, 0, 0.22) 1px,
     transparent 1px,
     transparent 3px
   );
@@ -586,9 +1068,70 @@ body.crt-on .crt-scanlines {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 92% 88% at 50% 50%, transparent 58%, rgba(4, 2, 10, 0.62) 100%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 16%);
+    radial-gradient(ellipse 92% 88% at 50% 50%, transparent 56%, rgba(3, 1, 10, 0.72) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.34) 0%, transparent 14%);
   z-index: 5;
+}
+
+/* Dynamic Curved CRT Glass Specular Reflection (moves gently with 3D tilt!) */
+.crt-glass-reflection {
+  position: absolute;
+  inset: -16%;
+  pointer-events: none;
+  z-index: 6;
+  will-change: transform;
+  background:
+    radial-gradient(ellipse 56% 24% at 30% 18%, rgba(255, 255, 255, 0.095) 0%, rgba(190, 245, 255, 0.03) 48%, transparent 72%),
+    linear-gradient(112deg, transparent 36%, rgba(255, 255, 255, 0.035) 48%, rgba(255, 130, 200, 0.025) 52%, transparent 62%);
+}
+
+/* Analog CRT Horizontal Warm-Up Beam during 1986 Boot Sequence */
+.crt-boot-beam {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 78% 12% at 50% 50%, rgba(255, 255, 255, 0.92) 0%, rgba(0, 240, 255, 0.55) 45%, transparent 78%);
+}
+
+body.booting .crt-boot-beam {
+  animation: crtBeamWake 360ms var(--ease-out) 40ms both;
+}
+
+@keyframes crtBeamWake {
+  0% {
+    opacity: 0.95;
+    transform: scaleY(0.04) scaleX(0.35);
+  }
+  42% {
+    opacity: 0.85;
+    transform: scaleY(0.28) scaleX(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.25) scaleX(1.05);
+  }
+}
+
+/* Subtle CRT Phosphor Spill onto VFD Strip & Master Deck */
+.crt-spill {
+  height: 2px;
+  margin: -5px 18px -3px;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0.34;
+  will-change: opacity, transform;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 46, 147, 0.65) 26%,
+    rgba(0, 240, 255, 0.82) 52%,
+    rgba(255, 123, 59, 0.62) 76%,
+    transparent 100%
+  );
+  box-shadow: 0 2px 14px rgba(0, 240, 255, 0.42);
 }
 
 .crt-hud {
@@ -601,44 +1144,58 @@ body.crt-on .crt-scanlines {
   font-size: 0.72rem;
   letter-spacing: 0.12em;
   text-shadow: 0 0 8px rgba(0, 0, 0, 0.92);
-  z-index: 6;
+  z-index: 7;
 }
 
 .crt-hud-tl { top: 9px; left: 12px; }
 .crt-hud-tr { top: 9px; right: 12px; }
-.crt-hud-bl { bottom: 7px; left: 12px; color: rgba(255, 255, 255, 0.48); font-size: 0.64rem; transition: bottom 180ms ease; }
-.crt-hud-br { bottom: 7px; right: 12px; color: var(--neon-gold); font-size: 0.66rem; transition: bottom 180ms ease; }
+.crt-hud-bl { bottom: 8px; left: 12px; color: rgba(255, 255, 255, 0.56); font-size: 0.63rem; transition: bottom 180ms var(--ease-out); }
+.crt-hud-br { bottom: 8px; right: 12px; color: var(--neon-gold); font-size: 0.66rem; transition: bottom 180ms var(--ease-out); }
+
+.crt-screen.mode-3d .crt-hud-tl,
+.crt-screen.mode-3d .crt-hud-tr {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(8, 5, 19, 0.68);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
 
 .crt-screen.mode-3d .crt-hud-bl,
 .crt-screen.mode-3d .crt-hud-br {
   bottom: 48px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(8, 5, 19, 0.58);
 }
 
 .hud-preset-num {
   color: var(--neon-magenta);
   font-weight: 700;
   padding: 1px 5px;
-  border: 1px solid rgba(255, 46, 147, 0.45);
-  background: rgba(255, 46, 147, 0.12);
+  border: 1px solid rgba(255, 46, 147, 0.5);
+  background: rgba(255, 46, 147, 0.14);
   border-radius: 3px;
 }
 
 .hud-preset-name {
   color: #fff;
-  text-shadow: 0 0 10px rgba(0, 240, 255, 0.65);
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.7);
 }
 
 .trace-tag {
-  font-size: 0.62rem;
+  font-size: 0.61rem;
   padding: 1px 5px;
   border-radius: 2px;
 }
-.trace-l { color: var(--neon-cyan); border: 1px solid rgba(0, 240, 255, 0.35); background: rgba(0, 240, 255, 0.08); }
-.trace-r { color: var(--neon-magenta); border: 1px solid rgba(255, 46, 147, 0.35); background: rgba(255, 46, 147, 0.08); }
-.trace-3d { color: var(--neon-emerald); border: 1px solid rgba(38, 247, 166, 0.4); background: rgba(38, 247, 166, 0.1); }
+.trace-l { color: var(--neon-cyan); border: 1px solid rgba(0, 240, 255, 0.38); background: rgba(0, 240, 255, 0.09); }
+.trace-r { color: var(--neon-magenta); border: 1px solid rgba(255, 46, 147, 0.38); background: rgba(255, 46, 147, 0.09); }
+.trace-3d { color: var(--neon-emerald); border: 1px solid rgba(38, 247, 166, 0.44); background: rgba(38, 247, 166, 0.12); }
 .hud-note { color: var(--neon-gold); min-width: 48px; text-align: right; }
 
-/* Floating Contextual 3D Control Strip */
+/* Floating Contextual 3D Outrun Control Strip */
 .stage-3d-controls {
   position: absolute;
   left: 10px;
@@ -652,11 +1209,12 @@ body.crt-on .crt-scanlines {
   flex-wrap: wrap;
   padding: 5px 8px;
   border-radius: 8px;
-  background: rgba(11, 7, 24, 0.72);
+  background: rgba(10, 6, 22, 0.74);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-top-color: rgba(0, 240, 255, 0.3);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   cursor: default;
 }
 
@@ -669,58 +1227,47 @@ body.crt-on .crt-scanlines {
   flex-wrap: wrap;
 }
 
-.ctrl-group.hidden {
-  display: none;
-}
-
 .ctrl-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 4px 9px;
   border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(28, 21, 46, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(28, 21, 46, 0.82);
   color: var(--text-secondary);
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: all 110ms ease;
+  transition: color 120ms var(--ease-out), border-color 120ms var(--ease-out), background 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 110ms var(--ease-out);
 }
 
-.ctrl-pill:hover {
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(42, 32, 68, 0.9);
+@media (hover: hover) and (pointer: fine) {
+  .ctrl-pill:hover {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.32);
+    background: rgba(44, 34, 72, 0.92);
+  }
 }
 
 .ctrl-pill:active {
-  transform: translateY(1px);
+  transform: scale(0.96);
 }
 
 .ctrl-pill.active {
   color: #ffffff;
-  border-color: rgba(0, 240, 255, 0.7);
-  background: rgba(0, 240, 255, 0.18);
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.25);
+  border-color: rgba(0, 240, 255, 0.75);
+  background: rgba(0, 240, 255, 0.19);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.28);
 }
 
-.ctrl-pill.accent-magenta.active,
-.ctrl-pill.accent-magenta:hover {
-  border-color: rgba(255, 46, 147, 0.75);
-  background: rgba(255, 46, 147, 0.22);
+.ctrl-pill.accent-magenta.active {
+  border-color: rgba(255, 46, 147, 0.78);
+  background: rgba(255, 46, 147, 0.24);
   color: #ffffff;
-  box-shadow: 0 0 10px rgba(255, 46, 147, 0.3);
-}
-
-.ctrl-pill.accent-gold.active,
-.ctrl-pill.accent-gold:hover {
-  border-color: rgba(255, 209, 102, 0.75);
-  background: rgba(255, 209, 102, 0.18);
-  color: var(--neon-gold);
-  box-shadow: 0 0 10px rgba(255, 209, 102, 0.25);
+  box-shadow: 0 0 10px rgba(255, 46, 147, 0.32);
 }
 
 .ctrl-led {
@@ -728,7 +1275,7 @@ body.crt-on .crt-scanlines {
   height: 6px;
   border-radius: 50%;
   background: #3f3659;
-  transition: all 120ms ease;
+  transition: background 120ms ease, box-shadow 120ms ease;
 }
 
 .ctrl-pill.led-pill.active .ctrl-led {
@@ -740,30 +1287,18 @@ body.crt-on .crt-scanlines {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.5);
 }
 .palette-swatch.swatch-0 { background: linear-gradient(135deg, #ff2e93, #00f0ff); }
 .palette-swatch.swatch-1 { background: linear-gradient(135deg, #00f0ff, #7b61ff); }
 .palette-swatch.swatch-2 { background: linear-gradient(135deg, #ffd166, #ff7b3b); }
 .palette-swatch.swatch-3 { background: linear-gradient(135deg, #ffffff, #72d4ff); }
 
-.card-pill-label {
-  font-family: var(--font-vfd);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  color: var(--neon-gold);
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 209, 102, 0.28);
-  white-space: nowrap;
-}
-
 .ctrl-hint {
   font-family: var(--font-vfd);
   font-size: 0.62rem;
   letter-spacing: 0.1em;
-  color: rgba(200, 243, 255, 0.65);
+  color: rgba(200, 243, 255, 0.68);
   padding-left: 4px;
 }
 
@@ -776,9 +1311,12 @@ body.crt-on .crt-scanlines {
   flex-wrap: wrap;
   padding: 7px 14px;
   border-radius: 6px;
-  background: linear-gradient(180deg, #090e14 0%, #070a10 100%);
-  border: 1px solid rgba(0, 240, 255, 0.2);
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 18px rgba(0, 240, 255, 0.05);
+  background: linear-gradient(180deg, #080d14 0%, #06090f 100%);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(0, 240, 255, 0.12),
+    0 0 16px rgba(0, 240, 255, 0.05);
 }
 
 .vfd-cell {
@@ -788,14 +1326,14 @@ body.crt-on .crt-scanlines {
 }
 
 .vfd-label {
-  font-size: 0.6rem;
+  font-size: 0.59rem;
   letter-spacing: 0.14em;
   color: #6b8799;
 }
 
 .vfd-value {
   font-family: var(--font-vfd);
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   letter-spacing: 0.08em;
   color: #c8f3ff;
   font-variant-numeric: tabular-nums;
@@ -892,9 +1430,12 @@ body.crt-on .crt-scanlines {
   gap: 10px;
   padding: 11px 12px;
   border-radius: 8px;
-  background: linear-gradient(180deg, #1b162a 0%, #141021 100%);
+  background: linear-gradient(180deg, #1b162b 0%, #130f20 100%);
   border: 1px solid var(--border-metal);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border-top-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 .preset-bank {
@@ -903,6 +1444,7 @@ body.crt-on .crt-scanlines {
   gap: 8px;
 }
 
+/* Tactile 3D Extruded Hardware Preset Keys */
 .preset-btn {
   position: relative;
   display: flex;
@@ -911,47 +1453,67 @@ body.crt-on .crt-scanlines {
   gap: 2px;
   padding: 8px 10px 7px;
   border-radius: 6px;
-  background: linear-gradient(180deg, #251f38 0%, #191427 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 5px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, #28213d 0%, #191429 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 3px 0 #0a0712,
+    0 5px 10px rgba(0, 0, 0, 0.55);
   color: var(--text-primary);
   font-family: var(--font-mono);
   cursor: pointer;
   text-align: left;
-  transition: transform 90ms ease, border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+  transition: transform 110ms var(--ease-out), border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background 140ms var(--ease-out);
 }
 
-.preset-btn:hover {
-  border-color: rgba(255, 123, 59, 0.45);
-  background: linear-gradient(180deg, #2d2544 0%, #1e1830 100%);
+@media (hover: hover) and (pointer: fine) {
+  .preset-btn:hover {
+    border-color: rgba(255, 123, 59, 0.5);
+    background: linear-gradient(180deg, #30284a 0%, #1f1933 100%);
+    transform: translateY(-1px);
+  }
 }
 
 .preset-btn:active {
-  transform: translateY(1px);
+  transform: translateY(2px) scale(0.985);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.6),
+    0 1px 0 #0a0712,
+    0 2px 4px rgba(0, 0, 0, 0.5);
 }
 
 .preset-led {
   position: absolute;
   top: 7px;
   right: 8px;
-  width: 14px;
+  width: 15px;
   height: 4px;
   border-radius: 2px;
   background: #352d4b;
   transition: background 140ms ease, box-shadow 140ms ease;
 }
 
+/* Boot sequence quick LED calibration chase */
+.preset-btn.boot-chase .preset-led {
+  background: var(--neon-cyan);
+  box-shadow: 0 0 12px var(--neon-cyan);
+}
+.preset-btn.boot-chase {
+  border-color: rgba(0, 240, 255, 0.55);
+}
+
 .preset-btn.active {
-  border-color: rgba(255, 46, 147, 0.65);
-  background: linear-gradient(180deg, #321b3d 0%, #1e1329 100%);
+  border-color: rgba(255, 46, 147, 0.72);
+  background: linear-gradient(180deg, #361d42 0%, #1f132b 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 175, 220, 0.25),
-    0 0 18px rgba(255, 46, 147, 0.22);
+    inset 0 1px 0 rgba(255, 185, 225, 0.3),
+    0 3px 0 #140819,
+    0 0 20px rgba(255, 46, 147, 0.28);
 }
 
 .preset-btn.active .preset-led {
   background: var(--neon-magenta);
-  box-shadow: 0 0 10px var(--neon-magenta);
+  box-shadow: 0 0 10px var(--neon-magenta), 0 0 18px rgba(255, 46, 147, 0.65);
 }
 
 .preset-num {
@@ -963,7 +1525,7 @@ body.crt-on .crt-scanlines {
 
 .preset-title {
   font-family: var(--font-display);
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: #fff;
@@ -995,37 +1557,47 @@ body.crt-on .crt-scanlines {
   gap: 10px;
   padding: 10px 18px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 140, 195, 0.6);
+  border: 1px solid rgba(255, 155, 205, 0.68);
   background: linear-gradient(135deg, #ff2e93 0%, #ff6b4a 100%);
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   cursor: pointer;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 4px 18px rgba(255, 46, 147, 0.38);
-  transition: transform 90ms ease, box-shadow 150ms ease, filter 150ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 3px 0 #7a1044,
+    0 6px 20px rgba(255, 46, 147, 0.42);
+  transition: transform 110ms var(--ease-out), box-shadow 150ms var(--ease-out), filter 150ms var(--ease-out);
 }
 
-.groove-btn:hover {
-  filter: brightness(1.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 6px 24px rgba(255, 46, 147, 0.52);
+@media (hover: hover) and (pointer: fine) {
+  .groove-btn:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 4px 0 #7a1044,
+      0 8px 26px rgba(255, 46, 147, 0.56);
+  }
 }
 
 .groove-btn:active {
-  transform: translateY(1px);
+  transform: translateY(2px) scale(0.98);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 1px 0 #7a1044,
+    0 3px 12px rgba(255, 46, 147, 0.35);
 }
 
 .groove-btn.playing {
-  background: linear-gradient(135deg, #00c4d6 0%, #0077ff 100%);
-  border-color: rgba(0, 240, 255, 0.8);
+  background: linear-gradient(135deg, #00c8dc 0%, #0077ff 100%);
+  border-color: rgba(0, 240, 255, 0.85);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 0 22px rgba(0, 240, 255, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 3px 0 #00467a,
+    0 0 24px rgba(0, 240, 255, 0.48);
 }
 
 .groove-icon {
@@ -1054,20 +1626,27 @@ body.crt-on .crt-scanlines {
   gap: 7px;
   padding: 8px 12px;
   border-radius: 5px;
-  background: linear-gradient(180deg, #241e36 0%, #171324 100%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: linear-gradient(180deg, #251f38 0%, #171225 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 0 #090611;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   cursor: pointer;
-  transition: all 130ms ease;
+  transition: border-color 130ms var(--ease-out), color 130ms var(--ease-out), box-shadow 130ms var(--ease-out), transform 110ms var(--ease-out);
 }
 
-.led-switch:hover {
-  border-color: rgba(255, 255, 255, 0.25);
-  color: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .led-switch:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #fff;
+  }
+}
+
+.led-switch:active {
+  transform: translateY(1.5px) scale(0.97);
 }
 
 .sw-led {
@@ -1075,13 +1654,13 @@ body.crt-on .crt-scanlines {
   height: 7px;
   border-radius: 50%;
   background: #3d3454;
-  transition: all 130ms ease;
+  transition: background 130ms ease, box-shadow 130ms ease;
 }
 
 .led-switch.active {
   color: #ffffff;
-  border-color: rgba(0, 240, 255, 0.45);
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.14);
+  border-color: rgba(0, 240, 255, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 0 #090611, 0 0 14px rgba(0, 240, 255, 0.18);
 }
 .led-switch.active .sw-led {
   background: var(--neon-cyan);
@@ -1105,10 +1684,11 @@ body.crt-on .crt-scanlines {
 
 .seg-buttons {
   display: inline-flex;
-  background: #0d0a16;
+  background: #0c0915;
   padding: 2px;
   border-radius: 5px;
   border: 1px solid var(--border-metal);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8);
 }
 
 .seg-btn {
@@ -1118,45 +1698,58 @@ body.crt-on .crt-scanlines {
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: color 120ms var(--ease-out), background 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 110ms var(--ease-out);
 }
 
-.seg-btn:hover {
-  color: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .seg-btn:hover {
+    color: #fff;
+  }
+}
+
+.seg-btn:active {
+  transform: scale(0.96);
 }
 
 .seg-btn.active {
-  background: linear-gradient(180deg, rgba(255, 46, 147, 0.35), rgba(255, 46, 147, 0.18));
+  background: linear-gradient(180deg, rgba(255, 46, 147, 0.38), rgba(255, 46, 147, 0.19));
   color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 46, 147, 0.65), 0 0 10px rgba(255, 46, 147, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(255, 46, 147, 0.72), 0 0 10px rgba(255, 46, 147, 0.28);
 }
 
 .bpm-widget {
   display: inline-flex;
   align-items: center;
-  background: #090c12;
-  border: 1px solid rgba(0, 240, 255, 0.25);
+  background: #080b12;
+  border: 1px solid rgba(0, 240, 255, 0.28);
   border-radius: 5px;
   overflow: hidden;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
 }
 
 .bpm-step {
   width: 26px;
   height: 32px;
   border: none;
-  background: #1a1528;
+  background: #1b162b;
   color: var(--text-primary);
   font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background 110ms ease;
+  transition: background 110ms ease, transform 90ms ease;
 }
-.bpm-step:hover {
-  background: #28213d;
+
+@media (hover: hover) and (pointer: fine) {
+  .bpm-step:hover {
+    background: #2b2342;
+  }
+}
+.bpm-step:active {
+  transform: scale(0.92);
 }
 
 .bpm-screen {
@@ -1196,24 +1789,30 @@ body.crt-on .crt-scanlines {
   gap: 6px;
   padding: 8px 11px;
   border-radius: 5px;
-  background: linear-gradient(180deg, #2d1420 0%, #1d0c14 100%);
-  border: 1px solid rgba(255, 77, 109, 0.45);
-  color: #ff9bb0;
+  background: linear-gradient(180deg, #301522 0%, #1d0c14 100%);
+  border: 1px solid rgba(255, 77, 109, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 160, 180, 0.2), 0 2px 0 #10050a;
+  color: #ffa2b6;
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: background 120ms var(--ease-out), color 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 110ms var(--ease-out);
 }
-.panic-btn:hover {
-  background: linear-gradient(180deg, #42172a 0%, #2a0f1b 100%);
-  color: #fff;
-  box-shadow: 0 0 12px rgba(255, 77, 109, 0.35);
+
+@media (hover: hover) and (pointer: fine) {
+  .panic-btn:hover {
+    background: linear-gradient(180deg, #45182d 0%, #2c101d 100%);
+    color: #fff;
+    box-shadow: 0 0 14px rgba(255, 77, 109, 0.4);
+  }
 }
+
 .panic-btn:active {
-  transform: translateY(1px);
+  transform: translateY(1.5px) scale(0.96);
 }
+
 .panic-dot {
   width: 6px;
   height: 6px;
@@ -1223,27 +1822,33 @@ body.crt-on .crt-scanlines {
 }
 
 /* ==========================================================================
-   MODULAR HARDWARE SYNTH PANEL (4 MODULES)
+   MODULAR HARDWARE SYNTH PANEL (4 MODULES + CALIBRATION SWEEP + LIVE GRAPHS)
    ========================================================================== */
 
 .synth-modules {
   display: grid;
-  grid-template-columns: 1.05fr 1fr 0.95fr 1.1fr;
+  grid-template-columns: 1.02fr 1.04fr 0.98fr 1.06fr;
   gap: 10px;
 }
 
 .module {
-  background: linear-gradient(180deg, #1a1529 0%, #130f1f 100%);
-  border: 1px solid var(--border-metal);
+  background: linear-gradient(180deg, #1b162b 0%, #120e1e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top-color: rgba(255, 255, 255, 0.18);
   border-radius: 8px;
-  padding: 11px 12px 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  padding: 11px 12px 11px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 1px 0 0 rgba(255, 46, 147, 0.06),
+    inset -1px 0 0 rgba(0, 240, 255, 0.07),
+    0 5px 14px rgba(0, 0, 0, 0.36);
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 9px;
   position: relative;
 }
 
+/* Colored prism rim top bar per module */
 .module::before {
   content: '';
   position: absolute;
@@ -1252,19 +1857,65 @@ body.crt-on .crt-scanlines {
   right: 12px;
   height: 2px;
   border-radius: 0 0 2px 2px;
-  opacity: 0.7;
+  opacity: 0.85;
 }
-.mod-osc::before { background: var(--neon-cyan); }
-.mod-filter::before { background: var(--neon-coral); }
-.mod-env::before { background: var(--neon-magenta); }
-.mod-fx::before { background: var(--neon-gold); }
+.mod-osc::before { background: linear-gradient(90deg, var(--neon-cyan), #69f8ff); box-shadow: 0 0 8px rgba(0, 240, 255, 0.45); }
+.mod-filter::before { background: linear-gradient(90deg, var(--neon-gold), var(--neon-coral)); box-shadow: 0 0 8px rgba(255, 123, 59, 0.45); }
+.mod-env::before { background: linear-gradient(90deg, var(--neon-magenta), #ff74ba); box-shadow: 0 0 8px rgba(255, 46, 147, 0.45); }
+.mod-fx::before { background: linear-gradient(90deg, var(--neon-gold), var(--neon-cyan)); box-shadow: 0 0 8px rgba(255, 209, 102, 0.42); }
+
+/* Neon Calibration Light Sweep (fires on Preset Morph) */
+.module-cal-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.module-cal-sweep::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -45%;
+  width: 48%;
+  opacity: 0;
+  transform: skewX(-18deg) translateX(0%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 240, 255, 0.16) 40%,
+    rgba(255, 46, 147, 0.24) 60%,
+    transparent 100%
+  );
+}
+
+.module.calibrating .module-cal-sweep::after {
+  animation: moduleCalSweep 420ms var(--ease-out) forwards;
+}
+
+@keyframes moduleCalSweep {
+  0% {
+    opacity: 0;
+    transform: skewX(-18deg) translateX(-20%);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: skewX(-18deg) translateX(340%);
+  }
+}
 
 .module-header {
   display: flex;
   align-items: baseline;
   gap: 7px;
   padding-bottom: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .module-header.inline {
@@ -1274,7 +1925,7 @@ body.crt-on .crt-scanlines {
 
 .mod-index {
   font-family: var(--font-vfd);
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   color: var(--neon-coral);
   letter-spacing: 0.1em;
 }
@@ -1282,7 +1933,7 @@ body.crt-on .crt-scanlines {
 .module-header h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: #ffffff;
@@ -1290,9 +1941,120 @@ body.crt-on .crt-scanlines {
 
 .mod-sub {
   margin-left: auto;
-  font-size: 0.56rem;
+  font-size: 0.55rem;
   letter-spacing: 0.1em;
   color: var(--text-muted);
+}
+
+/* ==========================================================================
+   LIVE INTERACTIVE 24dB LADDER FILTER & ADSR ENVELOPE OLED MINI-MONITORS
+   ========================================================================== */
+
+.mini-graph-screen {
+  position: relative;
+  width: 100%;
+  height: 54px;
+  border-radius: 6px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 90% at 50% 60%, #150d28 0%, #090614 68%, #05030b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, 0.94),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.mini-graph-screen.filter-graph {
+  border-top-color: rgba(255, 123, 59, 0.28);
+}
+
+.mini-graph-screen.adsr-graph {
+  border-top-color: rgba(0, 240, 255, 0.28);
+}
+
+.mini-graph-screen.gate-active {
+  border-color: rgba(0, 240, 255, 0.52);
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, 0.94),
+    0 0 12px rgba(0, 240, 255, 0.2);
+}
+
+.mini-graph-screen svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.graph-grid line {
+  stroke: rgba(255, 255, 255, 0.075);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.graph-env-ghost {
+  fill: none;
+  stroke: rgba(255, 46, 147, 0.48);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph-main-stroke {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph-dot-glow {
+  fill: rgba(255, 123, 59, 0.34);
+}
+
+.graph-dot {
+  fill: #fff7e6;
+  stroke: var(--neon-coral);
+  stroke-width: 1.4;
+}
+
+.graph-dot.cyan {
+  fill: #e8feff;
+  stroke: var(--neon-cyan);
+}
+
+.graph-dot.magenta {
+  fill: #ffe8f5;
+  stroke: var(--neon-magenta);
+}
+
+.mini-graph-hud {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  font-family: var(--font-vfd);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+}
+
+.graph-tag {
+  color: rgba(255, 255, 255, 0.44);
+}
+
+.graph-val {
+  color: var(--neon-gold);
+  text-shadow: 0 0 6px rgba(255, 209, 102, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+.adsr-graph .graph-val {
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px rgba(0, 240, 255, 0.45);
 }
 
 /* Waveform Selector */
@@ -1310,15 +2072,16 @@ body.crt-on .crt-scanlines {
   gap: 4px;
   padding: 7px 4px 6px;
   border-radius: 5px;
-  background: #100c1b;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, #171226 0%, #0f0b1a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 #07040e;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.57rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: color 120ms var(--ease-out), border-color 120ms var(--ease-out), background 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 100ms var(--ease-out);
 }
 
 .wave-btn svg {
@@ -1331,16 +2094,22 @@ body.crt-on .crt-scanlines {
   stroke-linejoin: round;
 }
 
-.wave-btn:hover {
-  border-color: rgba(0, 240, 255, 0.35);
-  color: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .wave-btn:hover {
+    border-color: rgba(0, 240, 255, 0.4);
+    color: #fff;
+  }
+}
+
+.wave-btn:active {
+  transform: translateY(1.5px) scale(0.96);
 }
 
 .wave-btn.active {
   color: var(--neon-cyan);
-  background: rgba(0, 240, 255, 0.1);
-  border-color: rgba(0, 240, 255, 0.65);
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+  background: rgba(0, 240, 255, 0.13);
+  border-color: rgba(0, 240, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 12px rgba(0, 240, 255, 0.24);
 }
 
 /* Juno Chorus Bar */
@@ -1351,8 +2120,9 @@ body.crt-on .crt-scanlines {
   gap: 8px;
   padding: 5px 8px;
   border-radius: 5px;
-  background: #100c1b;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #0e0a18;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.75);
 }
 
 .chorus-buttons {
@@ -1365,39 +2135,45 @@ body.crt-on .crt-scanlines {
 .chorus-btn {
   padding: 5px 6px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #1b162a;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: linear-gradient(180deg, #211a34 0%, #161124 100%);
   color: var(--text-secondary);
   font-family: var(--font-display);
-  font-size: 0.64rem;
+  font-size: 0.63rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: color 120ms var(--ease-out), border-color 120ms var(--ease-out), background 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 100ms var(--ease-out);
 }
 
-.chorus-btn:hover {
-  color: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .chorus-btn:hover {
+    color: #fff;
+  }
+}
+
+.chorus-btn:active {
+  transform: scale(0.95);
 }
 
 .chorus-btn.active[data-chorus="0"] {
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.35);
-  background: #2b243f;
+  border-color: rgba(255, 255, 255, 0.4);
+  background: #2e2644;
 }
 
 .chorus-btn.active[data-chorus="1"] {
   color: var(--neon-gold);
-  border-color: rgba(255, 209, 102, 0.75);
-  background: rgba(255, 209, 102, 0.15);
-  box-shadow: 0 0 10px rgba(255, 209, 102, 0.25);
+  border-color: rgba(255, 209, 102, 0.78);
+  background: rgba(255, 209, 102, 0.17);
+  box-shadow: 0 0 11px rgba(255, 209, 102, 0.28);
 }
 
 .chorus-btn.active[data-chorus="2"] {
   color: var(--neon-cyan);
-  border-color: rgba(0, 240, 255, 0.75);
-  background: rgba(0, 240, 255, 0.16);
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+  border-color: rgba(0, 240, 255, 0.78);
+  background: rgba(0, 240, 255, 0.18);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.32);
 }
 
 /* Knob Layouts */
@@ -1412,16 +2188,17 @@ body.crt-on .crt-scanlines {
 .knob-grid-2x2 {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px 8px;
+  gap: 8px 6px;
   align-items: center;
   margin: auto 0;
 }
 
 /* ==========================================================================
-   CUSTOM TACTILE ROTARY KNOBS
+   SCULPTED 3D MACHINED ROTARY KNOBS + FLOATING 3D GLASS CALLOUT PILL
    ========================================================================== */
 
 .knob-unit {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1454,8 +2231,54 @@ body.crt-on .crt-scanlines {
   height: 44px;
 }
 
-.knob-control:focus-visible .knob-cap {
-  box-shadow: 0 0 0 2px var(--neon-cyan), 0 4px 10px rgba(0, 0, 0, 0.8);
+/* Floating 3D Glass Value Callout Pill (Origin-aware, never scale(0)!) */
+.knob-callout,
+.fader-callout {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  z-index: 40;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(12, 8, 25, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.72);
+  font-family: var(--font-vfd);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  transform-origin: bottom center;
+  opacity: 0;
+  transform: translate3d(-50%, 6px, 0) scale(0.92);
+  transition: opacity 140ms var(--ease-out), transform 170ms var(--ease-snap);
+}
+
+.knob-color-cyan .knob-callout { border-color: rgba(0, 240, 255, 0.62); color: #e2fcff; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 16px rgba(0,0,0,0.72), 0 0 12px rgba(0, 240, 255, 0.28); }
+.knob-color-coral .knob-callout { border-color: rgba(255, 123, 59, 0.65); color: #fff1e6; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 16px rgba(0,0,0,0.72), 0 0 12px rgba(255, 123, 59, 0.28); }
+.knob-color-magenta .knob-callout { border-color: rgba(255, 46, 147, 0.65); color: #ffe6f3; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 16px rgba(0,0,0,0.72), 0 0 12px rgba(255, 46, 147, 0.28); }
+.knob-color-gold .knob-callout { border-color: rgba(255, 209, 102, 0.68); color: #fff9e6; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 16px rgba(0,0,0,0.72), 0 0 12px rgba(255, 209, 102, 0.28); }
+
+@media (hover: hover) and (pointer: fine) {
+  .knob-control:hover .knob-callout,
+  .fader-track-wrap:hover .fader-callout {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+.knob-control.scrubbing .knob-callout,
+.knob-control:focus-visible .knob-callout,
+.fader-track-wrap.scrubbing .fader-callout,
+.fader-track-wrap:focus-visible .fader-callout {
+  opacity: 1;
+  transform: translate3d(-50%, -2px, 0) scale(1.03);
 }
 
 .knob-svg {
@@ -1465,56 +2288,117 @@ body.crt-on .crt-scanlines {
   overflow: visible;
 }
 
+.knob-ticks {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1.2;
+}
+
 .knob-track {
   fill: none;
   stroke: rgba(255, 255, 255, 0.1);
-  stroke-width: 3.5;
+  stroke-width: 3.4;
   stroke-linecap: round;
 }
 
 .knob-arc {
   fill: none;
-  stroke-width: 3.5;
+  stroke-width: 3.4;
   stroke-linecap: round;
-  transition: stroke-dashoffset 40ms linear;
 }
 
-.knob-color-cyan .knob-arc { stroke: var(--neon-cyan); filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.7)); }
-.knob-color-magenta .knob-arc { stroke: var(--neon-magenta); filter: drop-shadow(0 0 4px rgba(255, 46, 147, 0.7)); }
-.knob-color-coral .knob-arc { stroke: var(--neon-coral); filter: drop-shadow(0 0 4px rgba(255, 123, 59, 0.7)); }
-.knob-color-gold .knob-arc { stroke: var(--neon-gold); filter: drop-shadow(0 0 4px rgba(255, 209, 102, 0.7)); }
+.knob-color-cyan .knob-arc { stroke: var(--neon-cyan); filter: drop-shadow(0 0 5px rgba(0, 240, 255, 0.72)); }
+.knob-color-magenta .knob-arc { stroke: var(--neon-magenta); filter: drop-shadow(0 0 5px rgba(255, 46, 147, 0.72)); }
+.knob-color-coral .knob-arc { stroke: var(--neon-coral); filter: drop-shadow(0 0 5px rgba(255, 123, 59, 0.72)); }
+.knob-color-gold .knob-arc { stroke: var(--neon-gold); filter: drop-shadow(0 0 5px rgba(255, 209, 102, 0.72)); }
 
+/* Stationary 3D Cast Shadow & Metallic Skirt Base underneath Rotating Cap */
+.knob-shadow {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 60%, #090612 52%, transparent 72%);
+  box-shadow:
+    0 6px 11px rgba(0, 0, 0, 0.88),
+    0 2px 3px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.knob-unit.compact .knob-shadow {
+  inset: 6px;
+}
+
+/* Rotating Knurled Machined 3D Cap */
 .knob-cap {
   position: absolute;
   inset: 9px;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 32% 28%, #3c3454 0%, #1d182b 58%, #0f0c18 100%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+    /* Subtle machined top specular dome */
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 36%, transparent 62%),
+    /* Subtle knurled metallic rim notches */
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(255, 255, 255, 0.07) 0deg 6deg,
+      rgba(0, 0, 0, 0.16) 6deg 12deg
+    ),
+    radial-gradient(circle at 38% 32%, #42395c 0%, #1e182e 56%, #0f0c1a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.2),
-    0 4px 9px rgba(0, 0, 0, 0.75);
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.75);
   pointer-events: none;
+  will-change: transform;
+}
+
+/* Inner Brushed Anodized Top Faceplate of the Knob */
+.knob-cap::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, #3c3455 0%, #1b162a 60%, #110d1b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.2);
 }
 
 .knob-unit.compact .knob-cap {
   inset: 7px;
 }
+.knob-unit.compact .knob-cap::before {
+  inset: 3px;
+}
+
+.knob-control:focus-visible .knob-cap {
+  box-shadow: 0 0 0 2px var(--neon-cyan), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+}
+
+.knob-control.scrubbing .knob-cap {
+  border-color: rgba(255, 255, 255, 0.42);
+}
 
 .knob-pointer {
   position: absolute;
-  top: 4px;
+  top: 3px;
   left: 50%;
-  width: 2.5px;
+  width: 3px;
   height: 36%;
-  margin-left: -1.25px;
+  margin-left: -1.5px;
   border-radius: 2px;
   background: #ffffff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
+  z-index: 2;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
 }
 
+.knob-color-cyan .knob-pointer { background: #cfffff; box-shadow: 0 0 7px var(--neon-cyan); }
+.knob-color-coral .knob-pointer { background: #ffe4d1; box-shadow: 0 0 7px var(--neon-coral); }
+.knob-color-magenta .knob-pointer { background: #ffd6ec; box-shadow: 0 0 7px var(--neon-magenta); }
+.knob-color-gold .knob-pointer { background: #fff3c7; box-shadow: 0 0 7px var(--neon-gold); }
+
 .knob-label {
-  font-size: 0.6rem;
+  font-size: 0.59rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--text-secondary);
@@ -1523,14 +2407,14 @@ body.crt-on .crt-scanlines {
 
 .knob-val {
   font-family: var(--font-vfd);
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  opacity: 0.88;
+  opacity: 0.9;
 }
 
 /* ==========================================================================
-   JUNO-106 VERTICAL ADSR FADERS
+   SCULPTED 3D JUNO VERTICAL ADSR FADERS
    ========================================================================== */
 
 .fader-bank {
@@ -1542,16 +2426,17 @@ body.crt-on .crt-scanlines {
 }
 
 .fader-unit {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .fader-track-wrap {
   position: relative;
-  width: 34px;
-  height: 142px;
+  width: 36px;
+  height: 118px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1560,55 +2445,84 @@ body.crt-on .crt-scanlines {
   outline: none;
 }
 
+.fader-callout {
+  border-color: rgba(255, 46, 147, 0.65);
+  color: #ffe8f5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 16px rgba(0, 0, 0, 0.72),
+    0 0 12px rgba(255, 46, 147, 0.28);
+}
+
 .fader-ticks {
   position: absolute;
   inset: 10px 0;
   pointer-events: none;
   background-image: repeating-linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.18) 0px,
-    rgba(255, 255, 255, 0.18) 1px,
+    rgba(255, 255, 255, 0.2) 0px,
+    rgba(255, 255, 255, 0.2) 1px,
     transparent 1px,
-    transparent 12px
+    transparent 10px
   );
-  mask-image: linear-gradient(90deg, black 0, black 5px, transparent 5px, transparent 29px, black 29px, black 34px);
-  -webkit-mask-image: linear-gradient(90deg, black 0, black 5px, transparent 5px, transparent 29px, black 29px, black 34px);
+  mask-image: linear-gradient(90deg, black 0, black 6px, transparent 6px, transparent 30px, black 30px, black 36px);
+  -webkit-mask-image: linear-gradient(90deg, black 0, black 6px, transparent 6px, transparent 30px, black 30px, black 36px);
 }
 
 .fader-groove {
   position: relative;
-  width: 6px;
-  height: 122px;
-  border-radius: 3px;
-  background: #080610;
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  width: 7px;
+  height: 98px;
+  border-radius: 4px;
+  background: #06040d;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.98),
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 1px 0 rgba(255, 255, 255, 0.08);
   overflow: hidden;
 }
 
 .fader-fill {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 1px;
+  right: 1px;
   bottom: 0;
   height: 40%;
+  border-radius: 3px;
   background: linear-gradient(180deg, var(--neon-cyan) 0%, var(--neon-magenta) 100%);
-  box-shadow: 0 0 8px rgba(255, 46, 147, 0.65);
+  box-shadow: 0 0 10px rgba(255, 46, 147, 0.75);
 }
 
+/* Sculpted 3D Metallic Juno Fader Cap with Concave Grip & Cast Shadow */
 .fader-thumb {
   position: absolute;
   left: 50%;
   transform: translate(-50%, 50%);
   bottom: 40%;
-  width: 24px;
-  height: 13px;
+  width: 28px;
+  height: 15px;
   border-radius: 3px;
-  background: linear-gradient(180deg, #3b3352 0%, #1c172b 48%, #2d2642 100%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background: linear-gradient(
+    180deg,
+    #524770 0%,
+    #2f2744 20%,
+    #181326 48%,
+    #1d172d 56%,
+    #3b3254 84%,
+    #201a30 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 5px 9px rgba(0, 0, 0, 0.88),
+    0 2px 2px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.7);
   pointer-events: none;
+  transition: border-color 120ms ease;
 }
 
+/* Luminous cyan hairline inside concave fader groove */
 .fader-thumb::after {
   content: '';
   position: absolute;
@@ -1617,12 +2531,18 @@ body.crt-on .crt-scanlines {
   top: 50%;
   height: 2px;
   margin-top: -1px;
+  border-radius: 1px;
   background: var(--neon-cyan);
-  box-shadow: 0 0 5px var(--neon-cyan);
+  box-shadow: 0 0 6px var(--neon-cyan);
+}
+
+.fader-track-wrap.scrubbing .fader-thumb,
+.fader-track-wrap:focus-visible .fader-thumb {
+  border-color: rgba(0, 240, 255, 0.8);
 }
 
 .fader-label {
-  font-size: 0.6rem;
+  font-size: 0.59rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--text-secondary);
@@ -1630,20 +2550,22 @@ body.crt-on .crt-scanlines {
 
 .fader-val {
   font-family: var(--font-vfd);
-  font-size: 0.62rem;
+  font-size: 0.61rem;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
-   16-STEP LINNDRUM PATTERN MATRIX
+   16-STEP 3D TRANSLUCENT SILICONE LINNDRUM MATRIX
    ========================================================================== */
 
 .drum-section {
-  background: linear-gradient(180deg, #1a1529 0%, #130f1f 100%);
-  border: 1px solid var(--border-metal);
+  background: linear-gradient(180deg, #1b162b 0%, #120e1e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top-color: rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 10px 12px 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 12px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -1669,8 +2591,8 @@ body.crt-on .crt-scanlines {
   color: var(--neon-cyan);
   letter-spacing: 0.1em;
   padding: 3px 8px;
-  background: #0a0d14;
-  border: 1px solid rgba(0, 240, 255, 0.25);
+  background: #080c13;
+  border: 1px solid rgba(0, 240, 255, 0.28);
   border-radius: 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -1678,34 +2600,41 @@ body.crt-on .crt-scanlines {
 .mini-hw-btn {
   padding: 4px 9px;
   border-radius: 4px;
-  background: #231d36;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, #27203d 0%, #191429 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 0 #090611;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.61rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: all 110ms ease;
+  transition: background 110ms var(--ease-out), color 110ms var(--ease-out), border-color 110ms var(--ease-out), transform 100ms var(--ease-out);
 }
-.mini-hw-btn:hover {
-  background: #2f2748;
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.26);
+
+@media (hover: hover) and (pointer: fine) {
+  .mini-hw-btn:hover {
+    background: linear-gradient(180deg, #32294e 0%, #211a36 100%);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+}
+.mini-hw-btn:active {
+  transform: translateY(1.5px) scale(0.96);
 }
 
 .drum-matrix {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 2px 1px 4px;
 }
 
 .drum-row {
   display: grid;
   grid-template-columns: 98px repeat(16, minmax(24px, 1fr));
-  gap: 4px;
+  gap: 5px;
   align-items: center;
   min-width: 560px;
 }
@@ -1715,26 +2644,31 @@ body.crt-on .crt-scanlines {
   align-items: center;
   justify-content: space-between;
   padding: 6px 8px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #241e36 0%, #171224 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 5px;
+  background: linear-gradient(180deg, #26203a 0%, #171225 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2.5px 0 #080510;
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.61rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: all 90ms ease;
+  transition: border-color 90ms ease, background 90ms ease, box-shadow 90ms ease, transform 80ms ease;
 }
 
-.drum-track-btn:hover {
-  border-color: rgba(255, 255, 255, 0.28);
+@media (hover: hover) and (pointer: fine) {
+  .drum-track-btn:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+  }
 }
 
+.drum-track-btn:active,
 .drum-track-btn.hit {
-  background: rgba(255, 46, 147, 0.28);
+  transform: translateY(2px);
+  background: rgba(255, 46, 147, 0.3);
   border-color: var(--neon-magenta);
-  box-shadow: 0 0 12px rgba(255, 46, 147, 0.45);
+  box-shadow: 0 0 14px rgba(255, 46, 147, 0.5);
 }
 
 .track-pip {
@@ -1742,84 +2676,168 @@ body.crt-on .crt-scanlines {
   height: 6px;
   border-radius: 50%;
 }
-.track-0 .track-pip { background: var(--neon-coral); }
-.track-1 .track-pip { background: var(--neon-magenta); }
-.track-2 .track-pip { background: var(--neon-cyan); }
-.track-3 .track-pip { background: var(--neon-gold); }
+.track-0 .track-pip { background: var(--neon-coral); box-shadow: 0 0 6px var(--neon-coral); }
+.track-1 .track-pip { background: var(--neon-magenta); box-shadow: 0 0 6px var(--neon-magenta); }
+.track-2 .track-pip { background: var(--neon-cyan); box-shadow: 0 0 6px var(--neon-cyan); }
+.track-3 .track-pip { background: var(--neon-gold); box-shadow: 0 0 6px var(--neon-gold); }
 
+/* 3D Raised Translucent Silicone Pads with Physical Extrusion & Travel */
 .step-pad {
   position: relative;
-  height: 26px;
-  border-radius: 4px;
-  background: #100c1b;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  height: 27px;
+  border-radius: 5px;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 28%, rgba(255, 255, 255, 0.06) 0%, transparent 70%),
+    linear-gradient(180deg, #1b162b 0%, #120e1e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-top-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 3px 0 #07040f,
+    0 4px 7px rgba(0, 0, 0, 0.62);
   cursor: pointer;
   padding: 0;
-  transition: background 70ms ease, border-color 70ms ease, box-shadow 70ms ease, transform 60ms ease;
+  transition: transform 80ms var(--ease-out), box-shadow 80ms var(--ease-out), border-color 90ms ease, background 90ms ease, filter 80ms ease;
 }
 
 .step-pad.beat-alt {
-  background: #161124;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 28%, rgba(255, 255, 255, 0.08) 0%, transparent 70%),
+    linear-gradient(180deg, #221c36 0%, #171226 100%);
 }
 
 .step-pad.beat-down::before {
   content: '';
   position: absolute;
-  top: 2px;
+  top: 3px;
   left: 50%;
   transform: translateX(-50%);
-  width: 8px;
+  width: 9px;
   height: 2px;
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.22);
 }
 
-.step-pad:hover {
-  border-color: rgba(255, 255, 255, 0.28);
+@media (hover: hover) and (pointer: fine) {
+  .step-pad:hover {
+    border-color: rgba(255, 255, 255, 0.34);
+    transform: translateY(-0.5px);
+  }
 }
 
-/* Active Colors per Drum Channel */
+/* Physical Press-Down Travel on Click */
+.step-pad:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.65),
+    0 1px 0 #07040f,
+    0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* Active Backlit Translucent Silicone Colors per Drum Channel */
 .track-0 .step-pad.active {
-  background: linear-gradient(180deg, #ff8f52 0%, #e04f26 100%);
-  border-color: #ffb085;
-  box-shadow: 0 0 10px rgba(255, 123, 59, 0.45);
-}
-.track-1 .step-pad.active {
-  background: linear-gradient(180deg, #ff4da6 0%, #c91870 100%);
-  border-color: #ff94c8;
-  box-shadow: 0 0 10px rgba(255, 46, 147, 0.45);
-}
-.track-2 .step-pad.active {
-  background: linear-gradient(180deg, #33f3ff 0%, #009fb3 100%);
-  border-color: #a6fbff;
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.45);
-}
-.track-3 .step-pad.active {
-  background: linear-gradient(180deg, #ffe085 0%, #d4961a 100%);
-  border-color: #fff0b8;
-  box-shadow: 0 0 10px rgba(255, 209, 102, 0.45);
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 42%, #ffbe94 0%, #ff7b3b 48%, #c9401a 100%);
+  border-color: #ffc39e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 3px 0 #6e1e08,
+    0 0 14px rgba(255, 123, 59, 0.58);
 }
 
-/* Running Playhead Column */
-.step-pad.playhead {
-  border-color: #ffffff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75), 0 0 12px rgba(0, 240, 255, 0.4);
+.track-1 .step-pad.active {
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 42%, #ff9dd0 0%, #ff2e93 48%, #a6115a 100%);
+  border-color: #ffa6d3;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 3px 0 #5c0631,
+    0 0 14px rgba(255, 46, 147, 0.58);
 }
+
+.track-2 .step-pad.active {
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 42%, #b5fcff 0%, #00e6f5 48%, #008a9e 100%);
+  border-color: #b5fcff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    0 3px 0 #004652,
+    0 0 14px rgba(0, 240, 255, 0.56);
+}
+
+.track-3 .step-pad.active {
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 42%, #fff1b8 0%, #ffd166 48%, #b87e0f 100%);
+  border-color: #fff3c2;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 3px 0 #5e3e05,
+    0 0 14px rgba(255, 209, 102, 0.54);
+}
+
+/* Running Playhead Column + Shockwave Pulse + Neighbor Bounce Light */
+.step-pad.playhead {
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.65),
+    0 3px 0 #07040f,
+    0 0 12px rgba(0, 240, 255, 0.44);
+}
+
 .step-pad.active.playhead {
-  filter: brightness(1.3);
-  transform: scale(1.04);
-  z-index: 2;
+  filter: brightness(1.32);
+  transform: translateY(-1.5px) scale(1.05);
+  z-index: 3;
+}
+
+/* Radial Neon Shockwave Ring when playhead triggers an active pad */
+.step-pad::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 6px;
+  border: 2px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.track-0 .step-pad::after { color: var(--neon-coral); }
+.track-1 .step-pad::after { color: var(--neon-magenta); }
+.track-2 .step-pad::after { color: var(--neon-cyan); }
+.track-3 .step-pad::after { color: var(--neon-gold); }
+
+.step-pad.shockwave::after {
+  animation: padShockwave 320ms var(--ease-out) forwards;
+}
+
+@keyframes padShockwave {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+}
+
+/* Subtle Neighbor Pad Bounce Illumination */
+.step-pad.pad-bounce {
+  border-color: rgba(255, 255, 255, 0.34);
+  filter: brightness(1.18);
 }
 
 /* ==========================================================================
-   PLAYABLE 2-OCTAVE HARDWARE KEYBOARD
+   3D MECHANICAL HINGED PIANO KEYS + NEON KEY SPILL
    ========================================================================== */
 
 .keyboard-section {
-  background: linear-gradient(180deg, #191427 0%, #120e1d 100%);
-  border: 1px solid var(--border-metal);
+  background: linear-gradient(180deg, #1b162b 0%, #110d1c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top-color: rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 10px 12px 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 12px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1853,8 +2871,8 @@ body.crt-on .crt-scanlines {
   min-width: 68px;
   text-align: center;
   padding: 3px 6px;
-  background: #0a0c12;
-  border: 1px solid rgba(255, 209, 102, 0.25);
+  background: #080b12;
+  border: 1px solid rgba(255, 209, 102, 0.28);
   border-radius: 4px;
 }
 
@@ -1878,90 +2896,145 @@ body.crt-on .crt-scanlines {
 
 .keybed-recess {
   position: relative;
-  background: #08060f;
+  background: linear-gradient(180deg, #05030b 0%, #090612 100%);
   border-radius: 6px;
-  padding: 4px 5px 5px;
-  border: 1px solid rgba(0, 0, 0, 0.9);
-  box-shadow: inset 0 5px 12px rgba(0, 0, 0, 0.9);
+  padding: 5px 6px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.95);
+  box-shadow:
+    inset 0 8px 16px rgba(0, 0, 0, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.07);
 }
 
-/* Classic Synth Red Felt Strip above Keys */
+/* Classic Synth Crimson Red Felt Strip above Hinged Keys */
 .red-felt {
-  height: 3px;
+  height: 4px;
   margin-bottom: 1px;
   border-radius: 2px;
-  background: linear-gradient(90deg, #6e1036, #b8195a, #6e1036);
+  background: linear-gradient(90deg, #5d0b2d 0%, #c4185f 35%, #e02070 50%, #c4185f 65%, #5d0b2d 100%);
+  box-shadow: 0 2px 6px rgba(200, 20, 95, 0.45);
 }
 
 .keyboard {
   position: relative;
   width: 100%;
-  height: 122px;
+  height: 126px;
   display: flex;
   touch-action: none;
 }
 
+/* 3D Extruded Mechanical White Key */
 .key-white {
   position: relative;
   flex: 1;
   height: 100%;
-  background: linear-gradient(180deg, #ece8f5 0%, #ffffff 12%, #f5f2fa 84%, #dcd5ea 100%);
-  border: 1px solid #968ca8;
+  background: linear-gradient(180deg, #e7e2f2 0%, #ffffff 10%, #f5f2fb 78%, #d7cfe6 94%, #bdb2d1 100%);
+  border: 1px solid #8a7fa0;
   border-top: none;
-  border-radius: 0 0 5px 5px;
-  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.12), 0 2px 3px rgba(0, 0, 0, 0.5);
+  border-radius: 0 0 6px 6px;
+  /* Physical front key thickness lip + keybed cast shadow */
+  box-shadow:
+    inset 0 -7px 0 #c1b7d6,
+    inset 0 -8px 0 rgba(255, 255, 255, 0.65),
+    inset 0 3px 5px rgba(0, 0, 0, 0.16),
+    0 5px 7px rgba(0, 0, 0, 0.72);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding-bottom: 7px;
+  padding-bottom: 11px;
   gap: 2px;
   z-index: 1;
-  transition: background 55ms ease, box-shadow 55ms ease, transform 45ms ease;
+  transform-origin: top center;
+  transition: transform 95ms var(--ease-out), background 60ms ease, box-shadow 70ms ease;
 }
 
-.key-white:hover {
-  background: linear-gradient(180deg, #f4f2fc 0%, #ffffff 20%, #ece7f8 100%);
+@media (hover: hover) and (pointer: fine) {
+  .key-white:hover {
+    background: linear-gradient(180deg, #f3f0fc 0%, #ffffff 18%, #eee9fa 86%, #d9d0ea 100%);
+  }
 }
 
+/* True 3D Downward Hinged Key Depression + Electric Cyan Neon Lip */
 .key-white.active {
-  background: linear-gradient(180deg, #d0fbff 0%, #73f6ff 55%, #00d8ec 100%);
-  box-shadow: inset 0 3px 10px rgba(0, 120, 150, 0.45), 0 0 18px rgba(0, 240, 255, 0.65);
-  transform: translateY(1px);
+  background: linear-gradient(180deg, #dffeff 0%, #8bf8ff 44%, #1be5f8 86%, #00b5cc 100%);
+  box-shadow:
+    inset 0 -3px 0 #008ca3,
+    inset 0 4px 12px rgba(0, 100, 130, 0.45),
+    0 0 22px rgba(0, 240, 255, 0.72),
+    0 2px 4px rgba(0, 0, 0, 0.7);
+  transform: perspective(700px) rotateX(-5.5deg) translateY(3px);
+  transition-duration: 40ms;
   z-index: 2;
 }
 
+/* Neon Key Spill onto Adjacent Keys */
+.key-white.spill-cyan-left {
+  box-shadow:
+    inset 6px 0 12px -4px rgba(0, 240, 255, 0.55),
+    inset 0 -7px 0 #c1b7d6,
+    0 5px 7px rgba(0, 0, 0, 0.72);
+}
+.key-white.spill-cyan-right {
+  box-shadow:
+    inset -6px 0 12px -4px rgba(0, 240, 255, 0.55),
+    inset 0 -7px 0 #c1b7d6,
+    0 5px 7px rgba(0, 0, 0, 0.72);
+}
+.key-white.spill-magenta-left {
+  box-shadow:
+    inset 7px 0 14px -4px rgba(255, 46, 147, 0.62),
+    inset 0 -7px 0 #c1b7d6,
+    0 5px 7px rgba(0, 0, 0, 0.72);
+}
+.key-white.spill-magenta-right {
+  box-shadow:
+    inset -7px 0 14px -4px rgba(255, 46, 147, 0.62),
+    inset 0 -7px 0 #c1b7d6,
+    0 5px 7px rgba(0, 0, 0, 0.72);
+}
+
+/* 3D Sculpted Ebony Mechanical Black Key */
 .key-black {
   position: absolute;
   top: 0;
   height: 62%;
   z-index: 5;
-  background: linear-gradient(180deg, #2d2640 0%, #151121 16%, #0b0812 88%, #221c33 100%);
+  background: linear-gradient(180deg, #352d4b 0%, #171224 14%, #0b0813 78%, #251f38 92%, #120e1e 100%);
   border: 1px solid #040308;
   border-top: none;
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 5px 5px;
   box-shadow:
-    inset 0 -5px 0 rgba(255, 255, 255, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 5px 8px rgba(0, 0, 0, 0.78);
+    inset 0 -8px 0 rgba(255, 255, 255, 0.08),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset -1px 0 0 rgba(0, 240, 255, 0.09),
+    0 7px 11px rgba(0, 0, 0, 0.85),
+    0 2px 3px rgba(0, 0, 0, 0.9);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding-bottom: 6px;
-  transition: background 55ms ease, box-shadow 55ms ease, transform 45ms ease;
+  padding-bottom: 9px;
+  transform-origin: top center;
+  transition: transform 95ms var(--ease-out), background 60ms ease, box-shadow 70ms ease;
 }
 
-.key-black:hover {
-  background: linear-gradient(180deg, #3b3252 0%, #1d172c 20%, #120e1c 100%);
+@media (hover: hover) and (pointer: fine) {
+  .key-black:hover {
+    background: linear-gradient(180deg, #443960 0%, #201a32 18%, #120e1e 85%, #2d2544 100%);
+  }
 }
 
+/* True 3D Downward Hinged Black Key Depression + Hot Magenta Neon Lip */
 .key-black.active {
-  background: linear-gradient(180deg, #ff70b8 0%, #ff2e93 65%, #b30e5e 100%);
-  box-shadow: 0 0 18px rgba(255, 46, 147, 0.8), inset 0 -2px 0 rgba(255, 255, 255, 0.35);
-  transform: translateY(1px);
+  background: linear-gradient(180deg, #ff8ac6 0%, #ff2e93 56%, #b50c5e 90%, #ff5aae 100%);
+  box-shadow:
+    inset 0 -3px 0 rgba(255, 210, 235, 0.55),
+    0 0 22px rgba(255, 46, 147, 0.86),
+    0 3px 6px rgba(0, 0, 0, 0.8);
+  transform: perspective(700px) rotateX(-6deg) translateY(2.5px);
+  transition-duration: 40ms;
 }
 
 .key-cap {
@@ -1980,11 +3053,11 @@ body.crt-on .crt-scanlines {
 
 .key-white.active .key-cap,
 .key-white.active .key-note {
-  color: #062a33;
+  color: #052831;
 }
 
 .key-black .key-cap {
-  color: #9c8fbe;
+  color: #a396c4;
   font-size: 0.56rem;
 }
 
@@ -2004,7 +3077,7 @@ body.crt-on .crt-scanlines {
   flex-wrap: wrap;
   padding-top: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
-  font-size: 0.64rem;
+  font-size: 0.63rem;
   color: var(--text-muted);
 }
 
@@ -2019,25 +3092,58 @@ body.crt-on .crt-scanlines {
 }
 
 /* ==========================================================================
-   RESPONSIVE BREAKPOINTS
+   ACCESSIBILITY: PREFERS-REDUCED-MOTION
    ========================================================================== */
 
-@media (max-width: 1080px) {
-  .synth-modules {
-    grid-template-columns: repeat(2, 1fr);
+@media (prefers-reduced-motion: reduce) {
+  .synth-rig {
+    transform: none !important;
   }
-  .preset-bank {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+  .chassis-front-lip,
+  .cheek-side {
+    display: none;
+  }
+  .chassis-specular,
+  .crt-glass-reflection,
+  .crt-boot-beam,
+  .module-cal-sweep,
+  .step-pad::after {
+    display: none !important;
+    animation: none !important;
+  }
+  .preset-btn,
+  .groove-btn,
+  .step-pad,
+  .key-white,
+  .key-black,
+  .knob-callout,
+  .fader-callout,
+  .crt-screen {
+    transition-duration: 0.01ms !important;
   }
 }
 
-@media (max-width: 820px) {
-  .end-cheek {
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (ZERO CLIPPING / ZERO OVERFLOW)
+   ========================================================================== */
+
+@media (max-width: 1120px) {
+  .synth-modules {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .studio-stage {
+    padding: 14px 16px 34px;
+  }
+}
+
+@media (max-width: 860px) {
+  .end-cheek,
+  .chassis-front-lip {
     display: none;
   }
-  .synth-shell {
-    margin: 8px auto 16px;
-    padding: 0 8px;
+  .studio-stage {
+    padding: 10px 8px 20px;
+    perspective: 1400px;
   }
   .chassis {
     border-radius: 10px;
@@ -2053,17 +3159,18 @@ body.crt-on .crt-scanlines {
     height: 158px;
   }
   .crt-screen.mode-3d {
-    height: 270px;
+    height: 256px;
   }
   .crt-screen.expanded {
-    height: 390px;
+    height: 360px;
   }
   .stage-kbd-hint,
-  .bezel-label {
-    display: none;
-  }
+  .bezel-label,
   .kbd-hints {
     display: none;
+  }
+  .camera-switcher {
+    order: 3;
   }
 }
 
@@ -2072,7 +3179,7 @@ body.crt-on .crt-scanlines {
     grid-template-columns: 1fr;
   }
   .keyboard {
-    height: 102px;
+    height: 104px;
   }
   .labs-div {
     display: none;
@@ -2084,7 +3191,7 @@ body.crt-on .crt-scanlines {
     bottom: 74px;
   }
   .stage-mode-btn {
-    padding: 5px 7px;
+    padding: 5px 8px;
     font-size: 0.58rem;
   }
   .ctrl-pill {
