@@ -1,0 +1,754 @@
+namespace vice_dsp
+
+pub const NUM_VOICES: u64 = 8
+pub const NUM_PARAMS: u64 = 24
+pub const NUM_TRACKS: u64 = 4
+pub const NUM_STEPS: u64 = 16
+
+pub const CHORUS_LEN: u64 = 1024
+pub const CHORUS_MASK: u64 = 1023
+pub const DELAY_LEN: u64 = 32768
+pub const DELAY_MASK: u64 = 32767
+pub const TAPE_LEN: u64 = 512
+pub const TAPE_MASK: u64 = 511
+
+pub const SNARE_C0_LEN: u64 = 347
+pub const SNARE_C1_LEN: u64 = 521
+
+pub const REV_C0_L: u64 = 1116
+pub const REV_C1_L: u64 = 1277
+pub const REV_C2_L: u64 = 1422
+pub const REV_C3_L: u64 = 1557
+pub const REV_C0_R: u64 = 1139
+pub const REV_C1_R: u64 = 1300
+pub const REV_C2_R: u64 = 1445
+pub const REV_C3_R: u64 = 1580
+pub const REV_A0_L: u64 = 556
+pub const REV_A1_L: u64 = 441
+pub const REV_A0_R: u64 = 579
+pub const REV_A1_R: u64 = 464
+
+// Parameter IDs (exact C-ABI contract)
+pub const P_WAVEFORM: u64 = 0
+pub const P_DETUNE: u64 = 1
+pub const P_SUB_LEVEL: u64 = 2
+pub const P_PWM: u64 = 3
+pub const P_CUTOFF: u64 = 4
+pub const P_RESONANCE: u64 = 5
+pub const P_FILTER_ENV_AMT: u64 = 6
+pub const P_DRIVE: u64 = 7
+pub const P_ATTACK: u64 = 8
+pub const P_DECAY: u64 = 9
+pub const P_SUSTAIN: u64 = 10
+pub const P_RELEASE: u64 = 11
+pub const P_CHORUS_MODE: u64 = 12
+pub const P_DELAY_MIX: u64 = 13
+pub const P_DELAY_TIME: u64 = 14
+pub const P_REVERB_MIX: u64 = 15
+pub const P_TAPE_WOBBLE: u64 = 16
+pub const P_MASTER_VOL: u64 = 17
+pub const P_BPM: u64 = 18
+pub const P_GROOVE_PLAYING: u64 = 19
+pub const P_DRUMS_ENABLED: u64 = 20
+pub const P_ARP_MODE: u64 = 21
+pub const P_GROOVE_BASS: u64 = 22
+
+@repr(C)
+pub struct Voice {
+    pub active: u32
+    pub gate: u32
+    pub midi_note: u32
+    pub age: u32
+    pub from_groove: u32
+    pub amp_stage: u32
+    pub flt_stage: u32
+    pub pad0: u32
+    pub velocity: f32
+    pub freq: f32
+    pub detune_seed: f32
+    pub phase: f32
+    pub phase2: f32
+    pub phase3: f32
+    pub sub_phase: f32
+    pub tri_int: f32
+    pub amp_env: f32
+    pub flt_env: f32
+    pub lp1: f32
+    pub lp2: f32
+    pub lp3: f32
+    pub lp4: f32
+    pub pan_l: f32
+    pub pan_r: f32
+}
+
+@repr(C) @derive(Copy)
+pub struct BassVoice {
+    pub active: u32
+    pub gate: u32
+    pub midi_note: u32
+    pub pad0: u32
+    pub freq: f32
+    pub target_freq: f32
+    pub velocity: f32
+    pub phase: f32
+    pub sub_phase: f32
+    pub amp_env: f32
+    pub flt_env: f32
+    pub lp1: f32
+    pub lp2: f32
+    pub lp3: f32
+    pub lp4: f32
+    pub hold_samples: f32
+}
+
+@repr(C)
+pub struct DrumSynth {
+    pub pattern: [u32; 64]
+    // Track 0: 80s Punchy Kick
+    pub kick_env: f32
+    pub kick_pitch_env: f32
+    pub kick_phase: f32
+    pub kick_click: f32
+    // Track 1: 1986 Gated Reverb Snare
+    pub snare_body_env: f32
+    pub snare_phase: f32
+    pub snare_noise_env: f32
+    pub snare_gate_timer: f32
+    pub snare_gate_len: f32
+    pub snare_hp: f32
+    pub snare_lp: f32
+    pub snare_i0: u32
+    pub snare_i1: u32
+    pub snare_c0: [f32; 347]
+    pub snare_c1: [f32; 521]
+    // Track 2: Crisp Metallic Hi-Hat
+    pub hat_env: f32
+    pub hat_p0: f32
+    pub hat_p1: f32
+    pub hat_p2: f32
+    pub hat_p3: f32
+    pub hat_p4: f32
+    pub hat_p5: f32
+    pub hat_hp1: f32
+    pub hat_hp2: f32
+    // Track 3: Synth Clap / Simmons Hex-Tom
+    pub clap_env: f32
+    pub clap_timer: f32
+    pub clap_bp1: f32
+    pub clap_bp2: f32
+    pub tom_env: f32
+    pub tom_pitch_env: f32
+    pub tom_phase: f32
+    pub clap_tom_blend: f32
+}
+
+@repr(C)
+pub struct ChorusState {
+    pub buf_l: [f32; 1024]
+    pub buf_r: [f32; 1024]
+    pub idx: u32
+    pub lfo1: f32
+    pub lfo2: f32
+    pub lp_l: f32
+    pub lp_r: f32
+}
+
+@repr(C)
+pub struct DelayState {
+    pub buf_l: [f32; 32768]
+    pub buf_r: [f32; 32768]
+    pub idx: u32
+    pub lp_l: f32
+    pub lp_r: f32
+    pub hp_l: f32
+    pub hp_r: f32
+    pub smooth_delay: f32
+}
+
+@repr(C)
+pub struct ReverbState {
+    pub c0_l: [f32; 1116]
+    pub c1_l: [f32; 1277]
+    pub c2_l: [f32; 1422]
+    pub c3_l: [f32; 1557]
+    pub c0_r: [f32; 1139]
+    pub c1_r: [f32; 1300]
+    pub c2_r: [f32; 1445]
+    pub c3_r: [f32; 1580]
+    pub a0_l: [f32; 556]
+    pub a1_l: [f32; 441]
+    pub a0_r: [f32; 579]
+    pub a1_r: [f32; 464]
+    pub ic_l: [u32; 4]
+    pub ic_r: [u32; 4]
+    pub ia_l: [u32; 2]
+    pub ia_r: [u32; 2]
+    pub damp_l: [f32; 4]
+    pub damp_r: [f32; 4]
+}
+
+@repr(C)
+pub struct TapeState {
+    pub buf_l: [f32; 512]
+    pub buf_r: [f32; 512]
+    pub idx: u32
+    pub wow_phase: f32
+    pub flutter_phase: f32
+    pub drift_lp: f32
+}
+
+@repr(C)
+pub struct Synth {
+    pub sample_rate: f32
+    pub inv_sr: f32
+    pub rng: u32
+    pub voice_age_counter: u32
+    pub active_preset: u32
+    pub current_step: u32
+    pub bar_index: u32
+    pub seq_started: u32
+    pub seq_sample_acc: f32
+    pub lfo_pwm_phase: f32
+    pub smooth_cutoff: f32
+    pub smooth_vol: f32
+    pub peak_l: f32
+    pub peak_r: f32
+    pub kick_energy: f32
+    pub dc_l_in: f32
+    pub dc_l_out: f32
+    pub dc_r_in: f32
+    pub dc_r_out: f32
+    pub params: [f32; 24]
+    // Held user notes for arpeggiator
+    pub held_notes: [u32; 16]
+    pub held_count: u32
+    pub arp_index: u32
+    pub arp_dir: u32
+    pub arp_last_note: u32
+    pub arp_active: u32
+    // Preset musical pattern data (4-bar harmonic progression)
+    pub bass_notes: [u32; 16]
+    pub bass_accents: [f32; 16]
+    pub bar_transposes: [i32; 4]
+    pub chord_notes: [u32; 16]
+    pub hook_notes: [u32; 16]
+    pub hook_velocity: f32
+    pub bass_cutoff: f32
+    pub bass_res: f32
+    pub bass_level: f32
+    // Subsystems
+    pub voices: [Voice; 8]
+    pub bass: BassVoice
+    pub drums: DrumSynth
+    pub chorus: ChorusState
+    pub delay: DelayState
+    pub reverb: ReverbState
+    pub tape: TapeState
+}
+
+pub fn reset_voice(mut v: Voice, voice_idx: u64) {
+    v.active = 0
+    v.gate = 0
+    v.midi_note = 60
+    v.age = 0
+    v.from_groove = 0
+    v.amp_stage = 0
+    v.flt_stage = 0
+    v.pad0 = 0
+    v.velocity = 0.0
+    v.freq = 261.6256
+    // Subtle analog component tolerance per voice (-0.5 .. +0.5)
+    let seed: f32 = (voice_idx.to_f32() - 3.5) * 0.14
+    v.detune_seed = seed
+    v.phase = 0.0
+    v.phase2 = 0.33
+    v.phase3 = 0.67
+    v.sub_phase = 0.0
+    v.tri_int = 0.0
+    v.amp_env = 0.0
+    v.flt_env = 0.0
+    v.lp1 = 0.0
+    v.lp2 = 0.0
+    v.lp3 = 0.0
+    v.lp4 = 0.0
+    // Gentle vintage stereo voice spread
+    let pan: f32 = (voice_idx.to_f32() - 3.5) * 0.09
+    v.pan_l = clamp_f32(0.74 - pan, 0.45, 0.95)
+    v.pan_r = clamp_f32(0.74 + pan, 0.45, 0.95)
+}
+
+pub fn init_synth_in_place(mut s: Synth, sample_rate: f32) {
+    let sr: f32 = clamp_f32(sample_rate, 8000.0, 192000.0)
+    s.sample_rate = sr
+    s.inv_sr = 1.0 / sr
+    s.rng = 0x1986_CAFE
+    s.voice_age_counter = 1
+    s.active_preset = 0
+    s.current_step = 0
+    s.bar_index = 0
+    s.seq_started = 0
+    s.seq_sample_acc = 0.0
+    s.lfo_pwm_phase = 0.0
+    s.smooth_cutoff = 0.55
+    s.smooth_vol = 0.8
+    s.peak_l = 0.0
+    s.peak_r = 0.0
+    s.kick_energy = 0.0
+    s.dc_l_in = 0.0
+    s.dc_l_out = 0.0
+    s.dc_r_in = 0.0
+    s.dc_r_out = 0.0
+
+    for i in 0..NUM_PARAMS {
+        s.params[i] = 0.0
+    }
+    for i in 0..16u64 {
+        s.held_notes[i] = 0
+        s.bass_notes[i] = 0
+        s.bass_accents[i] = 0.8
+        s.chord_notes[i] = 0
+        s.hook_notes[i] = 0
+    }
+    s.held_count = 0
+    s.arp_index = 0
+    s.arp_dir = 0
+    s.arp_last_note = 0
+    s.arp_active = 0
+    for i in 0..4u64 {
+        s.bar_transposes[i] = 0
+    }
+    s.hook_velocity = 0.6
+    s.bass_cutoff = 0.38
+    s.bass_res = 0.35
+    s.bass_level = 0.52
+
+    for i in 0..NUM_VOICES {
+        reset_voice(mut s.voices[i], i)
+    }
+
+    // Bass voice
+    s.bass.active = 0
+    s.bass.gate = 0
+    s.bass.midi_note = 33
+    s.bass.pad0 = 0
+    s.bass.freq = 55.0
+    s.bass.target_freq = 55.0
+    s.bass.velocity = 0.0
+    s.bass.phase = 0.0
+    s.bass.sub_phase = 0.0
+    s.bass.amp_env = 0.0
+    s.bass.flt_env = 0.0
+    s.bass.lp1 = 0.0
+    s.bass.lp2 = 0.0
+    s.bass.lp3 = 0.0
+    s.bass.lp4 = 0.0
+    s.bass.hold_samples = 0.0
+
+    // Drums
+    for i in 0..64u64 {
+        s.drums.pattern[i] = 0
+    }
+    s.drums.kick_env = 0.0
+    s.drums.kick_pitch_env = 0.0
+    s.drums.kick_phase = 0.0
+    s.drums.kick_click = 0.0
+    s.drums.snare_body_env = 0.0
+    s.drums.snare_phase = 0.0
+    s.drums.snare_noise_env = 0.0
+    s.drums.snare_gate_timer = 0.0
+    s.drums.snare_gate_len = 0.165
+    s.drums.snare_hp = 0.0
+    s.drums.snare_lp = 0.0
+    s.drums.snare_i0 = 0
+    s.drums.snare_i1 = 0
+    for i in 0..SNARE_C0_LEN { s.drums.snare_c0[i] = 0.0 }
+    for i in 0..SNARE_C1_LEN { s.drums.snare_c1[i] = 0.0 }
+    s.drums.hat_env = 0.0
+    s.drums.hat_p0 = 0.0
+    s.drums.hat_p1 = 0.0
+    s.drums.hat_p2 = 0.0
+    s.drums.hat_p3 = 0.0
+    s.drums.hat_p4 = 0.0
+    s.drums.hat_p5 = 0.0
+    s.drums.hat_hp1 = 0.0
+    s.drums.hat_hp2 = 0.0
+    s.drums.clap_env = 0.0
+    s.drums.clap_timer = 0.0
+    s.drums.clap_bp1 = 0.0
+    s.drums.clap_bp2 = 0.0
+    s.drums.tom_env = 0.0
+    s.drums.tom_pitch_env = 0.0
+    s.drums.tom_phase = 0.0
+    s.drums.clap_tom_blend = 0.5
+
+    // Chorus
+    for i in 0..CHORUS_LEN {
+        s.chorus.buf_l[i] = 0.0
+        s.chorus.buf_r[i] = 0.0
+    }
+    s.chorus.idx = 0
+    s.chorus.lfo1 = 0.0
+    s.chorus.lfo2 = 0.25
+    s.chorus.lp_l = 0.0
+    s.chorus.lp_r = 0.0
+
+    // Delay
+    for i in 0..DELAY_LEN {
+        s.delay.buf_l[i] = 0.0
+        s.delay.buf_r[i] = 0.0
+    }
+    s.delay.idx = 0
+    s.delay.lp_l = 0.0
+    s.delay.lp_r = 0.0
+    s.delay.hp_l = 0.0
+    s.delay.hp_r = 0.0
+    s.delay.smooth_delay = sr * 0.35
+
+    // Reverb
+    for i in 0..REV_C0_L { s.reverb.c0_l[i] = 0.0 }
+    for i in 0..REV_C1_L { s.reverb.c1_l[i] = 0.0 }
+    for i in 0..REV_C2_L { s.reverb.c2_l[i] = 0.0 }
+    for i in 0..REV_C3_L { s.reverb.c3_l[i] = 0.0 }
+    for i in 0..REV_C0_R { s.reverb.c0_r[i] = 0.0 }
+    for i in 0..REV_C1_R { s.reverb.c1_r[i] = 0.0 }
+    for i in 0..REV_C2_R { s.reverb.c2_r[i] = 0.0 }
+    for i in 0..REV_C3_R { s.reverb.c3_r[i] = 0.0 }
+    for i in 0..REV_A0_L { s.reverb.a0_l[i] = 0.0 }
+    for i in 0..REV_A1_L { s.reverb.a1_l[i] = 0.0 }
+    for i in 0..REV_A0_R { s.reverb.a0_r[i] = 0.0 }
+    for i in 0..REV_A1_R { s.reverb.a1_r[i] = 0.0 }
+    for i in 0..4u64 {
+        s.reverb.ic_l[i] = 0
+        s.reverb.ic_r[i] = 0
+        s.reverb.damp_l[i] = 0.0
+        s.reverb.damp_r[i] = 0.0
+    }
+    for i in 0..2u64 {
+        s.reverb.ia_l[i] = 0
+        s.reverb.ia_r[i] = 0
+    }
+
+    // Tape wobble
+    for i in 0..TAPE_LEN {
+        s.tape.buf_l[i] = 0.0
+        s.tape.buf_r[i] = 0.0
+    }
+    s.tape.idx = 0
+    s.tape.wow_phase = 0.0
+    s.tape.flutter_phase = 0.0
+    s.tape.drift_lp = 0.0
+
+    // Default master/groove toggles before loading preset 0
+    s.params[P_MASTER_VOL] = 0.82
+    s.params[P_GROOVE_PLAYING] = 0.0
+    s.params[P_DRUMS_ENABLED] = 1.0
+    s.params[P_GROOVE_BASS] = 1.0
+
+    load_preset_in_place(mut s, 0)
+}
+
+priv fn set_drum_row(mut s: Synth, track: u64, bits: u32) {
+    let base: u64 = track * 16
+    for step in 0..16u64 {
+        let shift: u32 = (15u64 - step).to_u32()
+        s.drums.pattern[base + step] = (bits >> shift) & 1
+    }
+}
+
+pub fn load_preset_in_place(mut s: Synth, preset_id: u32) {
+    let id: u32 = if preset_id > 4 { 0 } else { preset_id }
+    s.active_preset = id
+
+    // Keep user's current groove playing state, master volume, drums & bass enable flags
+    let keep_playing: f32 = s.params[P_GROOVE_PLAYING]
+    let keep_vol: f32 = if s.params[P_MASTER_VOL] > 0.01 { s.params[P_MASTER_VOL] } else { 0.82 }
+    let keep_drums: f32 = s.params[P_DRUMS_ENABLED]
+    let keep_bass: f32 = s.params[P_GROOVE_BASS]
+
+    // Reset groove-owned voices gently so chord transitions sound clean
+    for i in 0..NUM_VOICES {
+        if s.voices[i].from_groove != 0 {
+            s.voices[i].gate = 0
+            if s.voices[i].active != 0 {
+                s.voices[i].amp_stage = 4
+                s.voices[i].flt_stage = 4
+            }
+        }
+    }
+
+    if id == 0 {
+        // 0: OCEAN DRIVE — 108 BPM, A minor, lush Juno-106 brass/pad + pumping octave bass + gated snare
+        s.params[P_WAVEFORM] = 0.0       // Saw
+        s.params[P_DETUNE] = 0.28
+        s.params[P_SUB_LEVEL] = 0.35
+        s.params[P_PWM] = 0.50
+        s.params[P_CUTOFF] = 0.62
+        s.params[P_RESONANCE] = 0.26
+        s.params[P_FILTER_ENV_AMT] = 0.48
+        s.params[P_DRIVE] = 0.22
+        s.params[P_ATTACK] = 0.08
+        s.params[P_DECAY] = 0.42
+        s.params[P_SUSTAIN] = 0.65
+        s.params[P_RELEASE] = 0.38
+        s.params[P_CHORUS_MODE] = 1.0    // Juno Chorus I
+        s.params[P_DELAY_MIX] = 0.28
+        s.params[P_DELAY_TIME] = 0.46
+        s.params[P_REVERB_MIX] = 0.38
+        s.params[P_TAPE_WOBBLE] = 0.18
+        s.params[P_BPM] = 108.0
+        s.params[P_ARP_MODE] = 0.0
+
+        // Classic Miami Vice 108 BPM LinnDrum beat (Kick, Gated Snare, 8th/16th Hats, Tom pickup)
+        set_drum_row(mut s, 0, 0x888A) // 0, 4, 8, 12, 14
+        set_drum_row(mut s, 1, 0x0808) // 4, 12 huge gated snare
+        set_drum_row(mut s, 2, 0xAAAB) // crisp 8th hats + 16th pickup
+        set_drum_row(mut s, 3, 0x0002) // Simmons tom pickup on 14
+        s.drums.clap_tom_blend = 0.72  // Tom-heavy
+
+        // Pumping A-minor octave 8th-note synthwave bassline (A1=33, A2=45)
+        let b: [u32; 16] = [33, 0, 45, 0, 33, 0, 45, 33, 33, 0, 45, 0, 33, 45, 33, 45]
+        for i in 0..16u64 {
+            s.bass_notes[i] = b[i]
+            s.bass_accents[i] = if i % 4 == 0 { 1.0 } else { 0.76 }
+        }
+        // 4-bar progression: Am -> F -> C -> G
+        s.bar_transposes[0] = 0
+        s.bar_transposes[1] = -4
+        s.bar_transposes[2] = 3
+        s.bar_transposes[3] = -2
+        // Lush 4-bar Juno brass chords (Am7, Fmaj7, Cmaj7, G6)
+        let ch: [u32; 16] = [
+            57, 60, 64, 67, // Am7
+            53, 57, 60, 64, // Fmaj7
+            60, 64, 67, 71, // Cmaj7
+            55, 59, 62, 64  // G6
+        ]
+        for i in 0..16u64 { s.chord_notes[i] = ch[i] }
+        // Chord pad mode
+        for i in 0..16u64 { s.hook_notes[i] = 0 }
+        s.hook_velocity = 0.56
+        s.bass_cutoff = 0.42
+        s.bass_res = 0.34
+        s.bass_level = 0.56
+    } else if id == 1 {
+        // 1: LEONIDA NIGHTS — 118 BPM, D minor, SuperSaw Outrun lead + driving 16th-note arp
+        s.params[P_WAVEFORM] = 3.0       // SuperSaw
+        s.params[P_DETUNE] = 0.52
+        s.params[P_SUB_LEVEL] = 0.40
+        s.params[P_PWM] = 0.50
+        s.params[P_CUTOFF] = 0.72
+        s.params[P_RESONANCE] = 0.34
+        s.params[P_FILTER_ENV_AMT] = 0.56
+        s.params[P_DRIVE] = 0.35
+        s.params[P_ATTACK] = 0.02
+        s.params[P_DECAY] = 0.32
+        s.params[P_SUSTAIN] = 0.55
+        s.params[P_RELEASE] = 0.28
+        s.params[P_CHORUS_MODE] = 2.0    // Juno Chorus II
+        s.params[P_DELAY_MIX] = 0.36
+        s.params[P_DELAY_TIME] = 0.38
+        s.params[P_REVERB_MIX] = 0.34
+        s.params[P_TAPE_WOBBLE] = 0.14
+        s.params[P_BPM] = 118.0
+        s.params[P_ARP_MODE] = 1.0       // Up Arp
+
+        // Driving Outrun 118 BPM beat
+        set_drum_row(mut s, 0, 0x8898) // 0, 4, 8, 11, 12
+        set_drum_row(mut s, 1, 0x0809) // 4, 12, 15 gated snare
+        set_drum_row(mut s, 2, 0xFFFF) // relentless 16th hats
+        set_drum_row(mut s, 3, 0x080A) // layered clap + accent
+        s.drums.clap_tom_blend = 0.28  // Crisp clap
+
+        // Driving 16th-note D-minor rolling bassline (D2=38, D3=50)
+        let b: [u32; 16] = [38, 38, 50, 38, 38, 38, 50, 38, 38, 38, 50, 38, 38, 50, 38, 50]
+        for i in 0..16u64 {
+            s.bass_notes[i] = b[i]
+            s.bass_accents[i] = if i % 4 == 2 { 1.0 } else { 0.72 }
+        }
+        // Dm -> Bb -> C -> Am
+        s.bar_transposes[0] = 0
+        s.bar_transposes[1] = -4
+        s.bar_transposes[2] = -2
+        s.bar_transposes[3] = -5
+        let ch: [u32; 16] = [
+            62, 65, 69, 74, // Dm
+            58, 62, 65, 70, // Bb
+            60, 64, 67, 72, // C
+            57, 60, 64, 69  // Am
+        ]
+        for i in 0..16u64 { s.chord_notes[i] = ch[i] }
+        // Driving 16th-note Outrun arpeggio hook (relative to D minor)
+        let hk: [u32; 16] = [62, 65, 69, 74, 69, 65, 62, 69, 65, 69, 74, 77, 74, 69, 65, 69]
+        for i in 0..16u64 { s.hook_notes[i] = hk[i] }
+        s.hook_velocity = 0.64
+        s.bass_cutoff = 0.48
+        s.bass_res = 0.42
+        s.bass_level = 0.58
+    } else if id == 2 {
+        // 2: STARFISH ISLAND — 94 BPM, F minor, warm glassy sunset keys + deep chorus
+        s.params[P_WAVEFORM] = 2.0       // Triangle (warm glassy sunset keys)
+        s.params[P_DETUNE] = 0.22
+        s.params[P_SUB_LEVEL] = 0.25
+        s.params[P_PWM] = 0.45
+        s.params[P_CUTOFF] = 0.54
+        s.params[P_RESONANCE] = 0.18
+        s.params[P_FILTER_ENV_AMT] = 0.34
+        s.params[P_DRIVE] = 0.14
+        s.params[P_ATTACK] = 0.14
+        s.params[P_DECAY] = 0.56
+        s.params[P_SUSTAIN] = 0.72
+        s.params[P_RELEASE] = 0.58
+        s.params[P_CHORUS_MODE] = 2.0    // Deep Chorus II
+        s.params[P_DELAY_MIX] = 0.32
+        s.params[P_DELAY_TIME] = 0.55
+        s.params[P_REVERB_MIX] = 0.52
+        s.params[P_TAPE_WOBBLE] = 0.28
+        s.params[P_BPM] = 94.0
+        s.params[P_ARP_MODE] = 0.0
+
+        // Laid-back 94 BPM Miami sunset cruise groove
+        set_drum_row(mut s, 0, 0x8280) // 0, 6, 8 syncopated sunset kick
+        set_drum_row(mut s, 1, 0x0808) // 4, 12 deep gated snare
+        set_drum_row(mut s, 2, 0xAAAA) // smooth 8th hats
+        set_drum_row(mut s, 3, 0x0102) // subtle tom on 7, 14
+        s.drums.clap_tom_blend = 0.85
+
+        // Warm F-minor cruising bassline (F2=41)
+        let b: [u32; 16] = [41, 0, 0, 41, 0, 0, 48, 0, 41, 0, 41, 0, 44, 0, 48, 0]
+        for i in 0..16u64 {
+            s.bass_notes[i] = b[i]
+            s.bass_accents[i] = if i == 0 || i == 8 { 0.95 } else { 0.72 }
+        }
+        // Fm -> Db -> Bbm -> C
+        s.bar_transposes[0] = 0
+        s.bar_transposes[1] = -4
+        s.bar_transposes[2] = -7
+        s.bar_transposes[3] = -5
+        let ch: [u32; 16] = [
+            53, 56, 60, 63, // Fm7
+            49, 53, 56, 60, // Dbmaj7
+            58, 61, 65, 68, // Bbm7
+            55, 60, 64, 67  // C
+        ]
+        for i in 0..16u64 { s.chord_notes[i] = ch[i] }
+        let hk: [u32; 16] = [65, 0, 0, 68, 0, 0, 72, 0, 0, 68, 0, 65, 0, 63, 0, 0]
+        for i in 0..16u64 { s.hook_notes[i] = hk[i] }
+        s.hook_velocity = 0.58
+        s.bass_cutoff = 0.34
+        s.bass_res = 0.25
+        s.bass_level = 0.52
+    } else if id == 3 {
+        // 3: MALIBU CLUB — 122 BPM, C minor, punchy Italo-disco PWM + 4-on-the-floor kick
+        s.params[P_WAVEFORM] = 1.0       // Pulse with PWM
+        s.params[P_DETUNE] = 0.30
+        s.params[P_SUB_LEVEL] = 0.55
+        s.params[P_PWM] = 0.28
+        s.params[P_CUTOFF] = 0.68
+        s.params[P_RESONANCE] = 0.42
+        s.params[P_FILTER_ENV_AMT] = 0.64
+        s.params[P_DRIVE] = 0.40
+        s.params[P_ATTACK] = 0.01
+        s.params[P_DECAY] = 0.26
+        s.params[P_SUSTAIN] = 0.42
+        s.params[P_RELEASE] = 0.22
+        s.params[P_CHORUS_MODE] = 1.0    // Chorus I
+        s.params[P_DELAY_MIX] = 0.24
+        s.params[P_DELAY_TIME] = 0.34
+        s.params[P_REVERB_MIX] = 0.26
+        s.params[P_TAPE_WOBBLE] = 0.10
+        s.params[P_BPM] = 122.0
+        s.params[P_ARP_MODE] = 3.0       // UpDn Arp
+
+        // Pure 1986 Malibu Club 4-on-the-floor Italo-disco beat
+        set_drum_row(mut s, 0, 0x8888) // 0, 4, 8, 12 four-on-the-floor!
+        set_drum_row(mut s, 1, 0x0808) // 4, 12 snare
+        set_drum_row(mut s, 2, 0x2223) // classic offbeat disco hats (2, 6, 10, 14, 15)
+        set_drum_row(mut s, 3, 0x0809) // disco handclaps on 4, 12, 15
+        s.drums.clap_tom_blend = 0.12  // Handclap-forward
+
+        // Bouncy Italo-disco C-minor octave bass (C2=36, C3=48)
+        let b: [u32; 16] = [36, 0, 48, 0, 36, 0, 48, 0, 36, 0, 48, 36, 36, 0, 48, 43]
+        for i in 0..16u64 {
+            s.bass_notes[i] = b[i]
+            s.bass_accents[i] = if i % 4 == 2 { 1.0 } else { 0.80 }
+        }
+        // Cm -> Ab -> Bb -> G
+        s.bar_transposes[0] = 0
+        s.bar_transposes[1] = -4
+        s.bar_transposes[2] = -2
+        s.bar_transposes[3] = -5
+        let ch: [u32; 16] = [
+            60, 63, 67, 72, // Cm
+            56, 60, 63, 68, // Ab
+            58, 62, 65, 70, // Bb
+            55, 58, 62, 67  // Gm
+        ]
+        for i in 0..16u64 { s.chord_notes[i] = ch[i] }
+        let hk: [u32; 16] = [60, 0, 67, 63, 0, 72, 67, 0, 60, 63, 67, 0, 70, 67, 63, 0]
+        for i in 0..16u64 { s.hook_notes[i] = hk[i] }
+        s.hook_velocity = 0.62
+        s.bass_cutoff = 0.50
+        s.bass_res = 0.45
+        s.bass_level = 0.60
+    } else {
+        // 4: NEON PALMS — 100 BPM, E minor, dreamy tape-flutter lead + huge hall reverb
+        s.params[P_WAVEFORM] = 0.0       // Lush warm Saw
+        s.params[P_DETUNE] = 0.44
+        s.params[P_SUB_LEVEL] = 0.30
+        s.params[P_PWM] = 0.50
+        s.params[P_CUTOFF] = 0.48
+        s.params[P_RESONANCE] = 0.30
+        s.params[P_FILTER_ENV_AMT] = 0.40
+        s.params[P_DRIVE] = 0.20
+        s.params[P_ATTACK] = 0.24
+        s.params[P_DECAY] = 0.52
+        s.params[P_SUSTAIN] = 0.78
+        s.params[P_RELEASE] = 0.68
+        s.params[P_CHORUS_MODE] = 2.0    // Deep Chorus II
+        s.params[P_DELAY_MIX] = 0.44
+        s.params[P_DELAY_TIME] = 0.62
+        s.params[P_REVERB_MIX] = 0.66    // Huge Neon Hall
+        s.params[P_TAPE_WOBBLE] = 0.45   // Dreamy VHS wow & flutter
+        s.params[P_BPM] = 100.0
+        s.params[P_ARP_MODE] = 0.0
+
+        // Hypnotic nocturnal 100 BPM synthwave groove
+        set_drum_row(mut s, 0, 0x80A0) // 0, 8, 10
+        set_drum_row(mut s, 1, 0x0808) // 4, 12 lush gated snare
+        set_drum_row(mut s, 2, 0xA9AA) // spacious hats
+        set_drum_row(mut s, 3, 0x0005) // distant nocturnal tom on 13, 15
+        s.drums.clap_tom_blend = 0.80
+
+        // Deep E-minor dreamy sub-bass (E2=40)
+        let b: [u32; 16] = [40, 0, 40, 0, 40, 0, 47, 0, 40, 0, 40, 0, 43, 0, 47, 0]
+        for i in 0..16u64 {
+            s.bass_notes[i] = b[i]
+            s.bass_accents[i] = if i % 8 == 0 { 0.96 } else { 0.70 }
+        }
+        // Em -> D -> C -> Bm
+        s.bar_transposes[0] = 0
+        s.bar_transposes[1] = -2
+        s.bar_transposes[2] = -4
+        s.bar_transposes[3] = -5
+        let ch: [u32; 16] = [
+            52, 55, 59, 66, // Em9
+            50, 54, 57, 62, // D
+            48, 52, 55, 59, // Cmaj7
+            47, 50, 54, 57  // Bm7
+        ]
+        for i in 0..16u64 { s.chord_notes[i] = ch[i] }
+        let hk: [u32; 16] = [71, 0, 67, 0, 66, 0, 64, 0, 59, 0, 64, 0, 67, 0, 66, 0]
+        for i in 0..16u64 { s.hook_notes[i] = hk[i] }
+        s.hook_velocity = 0.54
+        s.bass_cutoff = 0.36
+        s.bass_res = 0.28
+        s.bass_level = 0.54
+    }
+
+    s.params[P_MASTER_VOL] = keep_vol
+    s.params[P_GROOVE_PLAYING] = keep_playing
+    s.params[P_DRUMS_ENABLED] = keep_drums
+    s.params[P_GROOVE_BASS] = keep_bass
+    s.smooth_cutoff = s.params[P_CUTOFF]
+    s.bar_index = 0
+}

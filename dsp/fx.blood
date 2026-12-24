@@ -1,0 +1,204 @@
+namespace vice_dsp
+
+/// Linearly interpolated read from a power-of-2 circular delay buffer.
+priv fn read_delay_pow2(buf: [f32], write_idx: u64, delay_samples: f32, mask: u64) -> f32 {
+    let d: f32 = clamp_f32(delay_samples, 1.0, (mask - 2).to_f32())
+    let d_int: u64 = std.f32.floor(d).to_u64()
+    let frac: f32 = d - d_int.to_f32()
+    let i0: u64 = (write_idx.wrapping_sub(d_int)) & mask
+    let i1: u64 = (write_idx.wrapping_sub(d_int + 1)) & mask
+    buf[i0] + frac * (buf[i1] - buf[i0])
+}
+
+/// Classic Roland Juno-106 Stereo BBD Chorus (mode 0=Off, 1=I, 2=II).
+pub fn process_chorus(mut s: Synth, in_l: f32, in_r: f32) -> (f32, f32) {
+    let mode: u32 = clamp_f32(s.params[P_CHORUS_MODE], 0.0, 2.0).to_u32()
+    let idx: u64 = s.chorus.idx.to_u64() & CHORUS_MASK
+    s.chorus.buf_l[idx] = in_l
+    s.chorus.buf_r[idx] = in_r
+    s.chorus.idx = ((idx + 1) & CHORUS_MASK).to_u32()
+
+    if mode == 0 {
+        return (in_l, in_r)
+    }
+
+    let sr: f32 = s.sample_rate
+    let rate1: f32 = if mode == 1 { 0.51 } else { 0.86 }
+    let rate2: f32 = if mode == 1 { 0.63 } else { 1.18 }
+    let depth_ms: f32 = if mode == 1 { 2.4 } else { 4.1 }
+    let base_ms: f32 = if mode == 1 { 4.2 } else { 5.8 }
+    let wet_mix: f32 = if mode == 1 { 0.44 } else { 0.56 }
+
+    s.chorus.lfo1 += rate1 * s.inv_sr
+    if s.chorus.lfo1 >= 1.0 { s.chorus.lfo1 -= 1.0 }
+    s.chorus.lfo2 += rate2 * s.inv_sr
+    if s.chorus.lfo2 >= 1.0 { s.chorus.lfo2 -= 1.0 }
+
+    // Juno uses smooth triangle/sine anti-phase BBD LFOs for lush stereo width
+    let mod_l: f32 = fast_sin_norm(s.chorus.lfo1) * 0.72 + fast_sin_norm(s.chorus.lfo2) * 0.28
+    let mod_r: f32 = -fast_sin_norm(s.chorus.lfo1) * 0.72 + fast_sin_norm(s.chorus.lfo2 + 0.25) * 0.28
+
+    let dl: f32 = (base_ms + mod_l * depth_ms) * 0.001 * sr
+    let dr: f32 = (base_ms + mod_r * depth_ms) * 0.001 * sr
+
+    let tap_l: f32 = read_delay_pow2(s.chorus.buf_l, idx, dl, CHORUS_MASK)
+    let tap_r: f32 = read_delay_pow2(s.chorus.buf_r, idx, dr, CHORUS_MASK)
+
+    // Warm BBD 9 kHz analog bucket-brigade smoothing
+    s.chorus.lp_l += 0.58 * (tap_l - s.chorus.lp_l)
+    s.chorus.lp_r += 0.58 * (tap_r - s.chorus.lp_r)
+
+    let out_l: f32 = in_l * (1.0 - wet_mix * 0.35) + s.chorus.lp_l * wet_mix
+    let out_r: f32 = in_r * (1.0 - wet_mix * 0.35) + s.chorus.lp_r * wet_mix
+    (out_l, out_r)
+}
+
+/// Stereo Ping-Pong Tape Echo with warm lowpass damping in feedback.
+pub fn process_delay(mut s: Synth, in_l: f32, in_r: f32) -> (f32, f32) {
+    let mix: f32 = clamp_f32(s.params[P_DELAY_MIX], 0.0, 1.0)
+    let time_norm: f32 = clamp_f32(s.params[P_DELAY_TIME], 0.0, 1.0)
+    let sr: f32 = s.sample_rate
+
+    // Map delay_time [0..1] to 90ms .. 620ms (clamped within 32768 buffer)
+    let target_ms: f32 = 90.0 + time_norm * 520.0
+    let target_samp: f32 = clamp_f32(target_ms * 0.001 * sr, 64.0, (DELAY_LEN - 8).to_f32())
+    s.delay.smooth_delay += (target_samp - s.delay.smooth_delay) * 0.0018
+
+    let idx: u64 = s.delay.idx.to_u64() & DELAY_MASK
+    let d_l: f32 = s.delay.smooth_delay
+    // Classic stereo ping-pong offset (R = 0.75 * L for hypnotic synthwave echoes)
+    let d_r: f32 = clamp_f32(d_l * 0.75, 48.0, (DELAY_LEN - 8).to_f32())
+
+    let tap_l: f32 = read_delay_pow2(s.delay.buf_l, idx, d_l, DELAY_MASK)
+    let tap_r: f32 = read_delay_pow2(s.delay.buf_r, idx, d_r, DELAY_MASK)
+
+    // Warm Roland Space Echo tape damping (lowpass + gentle highpass to prevent mud)
+    s.delay.lp_l += 0.36 * (tap_l - s.delay.lp_l)
+    s.delay.lp_r += 0.36 * (tap_r - s.delay.lp_r)
+    s.delay.hp_l += 0.015 * (s.delay.lp_l - s.delay.hp_l)
+    s.delay.hp_r += 0.015 * (s.delay.lp_r - s.delay.hp_r)
+    let damp_l: f32 = s.delay.lp_l - s.delay.hp_l
+    let damp_r: f32 = s.delay.lp_r - s.delay.hp_r
+
+    let fb: f32 = 0.42 + mix * 0.16
+    // Ping-pong cross-feedback with warm tape saturation
+    let write_l: f32 = fast_tanh(in_l * 0.85 + damp_r * fb)
+    let write_r: f32 = fast_tanh(in_r * 0.85 + damp_l * fb)
+    s.delay.buf_l[idx] = clean_sample(write_l)
+    s.delay.buf_r[idx] = clean_sample(write_r)
+    s.delay.idx = ((idx + 1) & DELAY_MASK).to_u32()
+
+    (in_l + damp_l * mix * 0.78, in_r + damp_r * mix * 0.78)
+}
+
+priv fn run_comb(mut buf: [f32], mut idx: u32, mut damp_store: f32, input: f32, fb: f32, damp: f32) -> f32 {
+    let i: u64 = idx.to_u64()
+    let len: u64 = buf.len()
+    let out: f32 = buf[i]
+    damp_store = out * (1.0 - damp) + damp_store * damp
+    buf[i] = clean_sample(input + damp_store * fb)
+    idx = if i + 1 >= len { 0 } else { (i + 1).to_u32() }
+    out
+}
+
+priv fn run_allpass(mut buf: [f32], mut idx: u32, input: f32) -> f32 {
+    let i: u64 = idx.to_u64()
+    let len: u64 = buf.len()
+    let buf_out: f32 = buf[i]
+    let out: f32 = -input + buf_out
+    buf[i] = clean_sample(input + buf_out * 0.5)
+    idx = if i + 1 >= len { 0 } else { (i + 1).to_u32() }
+    out
+}
+
+/// Lush Stereo Freeverb/Schroeder Neon Hall Reverb (zero heap allocations).
+pub fn process_reverb(mut s: Synth, in_l: f32, in_r: f32) -> (f32, f32) {
+    let mix: f32 = clamp_f32(s.params[P_REVERB_MIX], 0.0, 1.0)
+    if mix < 0.001 {
+        return (in_l, in_r)
+    }
+
+    let feed: f32 = (in_l + in_r) * 0.14
+    let fb: f32 = 0.80 + mix * 0.09
+    let damp: f32 = 0.28
+
+    // Left 4 parallel damped combs
+    let l0: f32 = run_comb(mut s.reverb.c0_l, mut s.reverb.ic_l[0], mut s.reverb.damp_l[0], feed, fb, damp)
+    let l1: f32 = run_comb(mut s.reverb.c1_l, mut s.reverb.ic_l[1], mut s.reverb.damp_l[1], feed, fb, damp)
+    let l2: f32 = run_comb(mut s.reverb.c2_l, mut s.reverb.ic_l[2], mut s.reverb.damp_l[2], feed, fb, damp)
+    let l3: f32 = run_comb(mut s.reverb.c3_l, mut s.reverb.ic_l[3], mut s.reverb.damp_l[3], feed, fb, damp)
+    let acc_l: f32 = l0 + l1 + l2 + l3
+
+    // Right 4 parallel damped combs (stereo spread +23 samples)
+    let r0: f32 = run_comb(mut s.reverb.c0_r, mut s.reverb.ic_r[0], mut s.reverb.damp_r[0], feed, fb, damp)
+    let r1: f32 = run_comb(mut s.reverb.c1_r, mut s.reverb.ic_r[1], mut s.reverb.damp_r[1], feed, fb, damp)
+    let r2: f32 = run_comb(mut s.reverb.c2_r, mut s.reverb.ic_r[2], mut s.reverb.damp_r[2], feed, fb, damp)
+    let r3: f32 = run_comb(mut s.reverb.c3_r, mut s.reverb.ic_r[3], mut s.reverb.damp_r[3], feed, fb, damp)
+    let acc_r: f32 = r0 + r1 + r2 + r3
+
+    // 2 series allpass diffusers per channel
+    let ap_l1: f32 = run_allpass(mut s.reverb.a0_l, mut s.reverb.ia_l[0], acc_l)
+    let wet_l: f32 = run_allpass(mut s.reverb.a1_l, mut s.reverb.ia_l[1], ap_l1)
+
+    let ap_r1: f32 = run_allpass(mut s.reverb.a0_r, mut s.reverb.ia_r[0], acc_r)
+    let wet_r: f32 = run_allpass(mut s.reverb.a1_r, mut s.reverb.ia_r[1], ap_r1)
+
+    // Cross-blend slightly for lush wide neon hall image
+    let rev_l: f32 = wet_l * 0.82 + wet_r * 0.18
+    let rev_r: f32 = wet_r * 0.82 + wet_l * 0.18
+
+    let dry: f32 = 1.0 - mix * 0.25
+    let wet: f32 = mix * 0.62
+    (in_l * dry + rev_l * wet, in_r * dry + rev_r * wet)
+}
+
+/// Master 1986 VHS / Cassette Tape Wow & Flutter + Warm Analog Soft-Clip Saturation.
+pub fn process_tape_and_master(mut s: Synth, in_l: f32, in_r: f32) -> (f32, f32) {
+    let wobble: f32 = clamp_f32(s.params[P_TAPE_WOBBLE], 0.0, 1.0)
+    let idx: u64 = s.tape.idx.to_u64() & TAPE_MASK
+    s.tape.buf_l[idx] = in_l
+    s.tape.buf_r[idx] = in_r
+    s.tape.idx = ((idx + 1) & TAPE_MASK).to_u32()
+
+    let (tl, tr): (f32, f32) = if wobble < 0.005 {
+        (in_l, in_r)
+    } else {
+        s.tape.wow_phase += 0.52 * s.inv_sr
+        if s.tape.wow_phase >= 1.0 { s.tape.wow_phase -= 1.0 }
+        s.tape.flutter_phase += 6.1 * s.inv_sr
+        if s.tape.flutter_phase >= 1.0 { s.tape.flutter_phase -= 1.0 }
+
+        // Organic tape drift + slow wow + fast capstan flutter
+        let n_drift: f32 = next_noise(mut s.rng)
+        s.tape.drift_lp += 0.0006 * (n_drift - s.tape.drift_lp)
+        let mod_val: f32 = fast_sin_norm(s.tape.wow_phase) * 0.65
+            + fast_sin_norm(s.tape.flutter_phase) * 0.22
+            + s.tape.drift_lp * 1.4
+
+        let center: f32 = 48.0
+        let depth: f32 = wobble * 36.0
+        let dl: f32 = clamp_f32(center + mod_val * depth, 4.0, 490.0)
+        let dr: f32 = clamp_f32(center + mod_val * depth * 0.94 + wobble * 3.0, 4.0, 490.0)
+        (
+            read_delay_pow2(s.tape.buf_l, idx, dl, TAPE_MASK),
+            read_delay_pow2(s.tape.buf_r, idx, dr, TAPE_MASK),
+        )
+    }
+
+    // Gentle DC blocker (10 Hz HPF)
+    let dc_l: f32 = tl - s.dc_l_in + 0.9965 * s.dc_l_out
+    s.dc_l_in = tl
+    s.dc_l_out = clean_sample(dc_l)
+
+    let dc_r: f32 = tr - s.dc_r_in + 0.9965 * s.dc_r_out
+    s.dc_r_in = tr
+    s.dc_r_out = clean_sample(dc_r)
+
+    // Master volume smoothing + warm analog soft-clip limiter
+    let target_vol: f32 = clamp_f32(s.params[P_MASTER_VOL], 0.0, 1.0)
+    s.smooth_vol += (target_vol - s.smooth_vol) * 0.004
+
+    let out_l: f32 = fast_tanh(dc_l * s.smooth_vol * 1.15) * 0.96
+    let out_r: f32 = fast_tanh(dc_r * s.smooth_vol * 1.15) * 0.96
+    (clean_sample(out_l), clean_sample(out_r))
+}

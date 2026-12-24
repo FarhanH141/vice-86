@@ -1,0 +1,274 @@
+namespace vice_dsp
+
+priv fn make_empty_voice() -> Voice {
+    Voice {
+        active: 0, gate: 0, midi_note: 60, age: 0, from_groove: 0,
+        amp_stage: 0, flt_stage: 0, pad0: 0, velocity: 0.0, freq: 261.6256,
+        detune_seed: 0.0, phase: 0.0, phase2: 0.0, phase3: 0.0, sub_phase: 0.0,
+        tri_int: 0.0, amp_env: 0.0, flt_env: 0.0, lp1: 0.0, lp2: 0.0,
+        lp3: 0.0, lp4: 0.0, pan_l: 0.75, pan_r: 0.75
+    }
+}
+
+priv fn make_test_synth(sample_rate: f32) -> Vec<Synth> {
+    let s: Vec<Synth> = Vec.with_capacity<Synth>(1)
+    s.push(Synth {
+        sample_rate: 48000.0,
+        inv_sr: 1.0 / 48000.0,
+        rng: 1,
+        voice_age_counter: 0,
+        active_preset: 0,
+        current_step: 0,
+        bar_index: 0,
+        seq_started: 0,
+        seq_sample_acc: 0.0,
+        lfo_pwm_phase: 0.0,
+        smooth_cutoff: 0.5,
+        smooth_vol: 0.8,
+        peak_l: 0.0,
+        peak_r: 0.0,
+        kick_energy: 0.0,
+        dc_l_in: 0.0,
+        dc_l_out: 0.0,
+        dc_r_in: 0.0,
+        dc_r_out: 0.0,
+        params: [0.0; 24],
+        held_notes: [0; 16],
+        held_count: 0,
+        arp_index: 0,
+        arp_dir: 0,
+        arp_last_note: 0,
+        arp_active: 0,
+        bass_notes: [0; 16],
+        bass_accents: [0.0; 16],
+        bar_transposes: [0; 4],
+        chord_notes: [0; 16],
+        hook_notes: [0; 16],
+        hook_velocity: 0.5,
+        bass_cutoff: 0.4,
+        bass_res: 0.3,
+        bass_level: 0.5,
+        voices: [
+            make_empty_voice(), make_empty_voice(), make_empty_voice(), make_empty_voice(),
+            make_empty_voice(), make_empty_voice(), make_empty_voice(), make_empty_voice(),
+        ],
+        bass: BassVoice {
+            active: 0, gate: 0, midi_note: 36, pad0: 0, freq: 65.4, target_freq: 65.4,
+            velocity: 0.0, phase: 0.0, sub_phase: 0.0, amp_env: 0.0, flt_env: 0.0,
+            lp1: 0.0, lp2: 0.0, lp3: 0.0, lp4: 0.0, hold_samples: 0.0
+        },
+        drums: DrumSynth {
+            pattern: [0; 64],
+            kick_env: 0.0, kick_pitch_env: 0.0, kick_phase: 0.0, kick_click: 0.0,
+            snare_body_env: 0.0, snare_phase: 0.0, snare_noise_env: 0.0,
+            snare_gate_timer: 1.0, snare_gate_len: 0.165, snare_hp: 0.0, snare_lp: 0.0,
+            snare_i0: 0, snare_i1: 0, snare_c0: [0.0; 347], snare_c1: [0.0; 521],
+            hat_env: 0.0, hat_p0: 0.0, hat_p1: 0.0, hat_p2: 0.0, hat_p3: 0.0,
+            hat_p4: 0.0, hat_p5: 0.0, hat_hp1: 0.0, hat_hp2: 0.0,
+            clap_env: 0.0, clap_timer: 0.0, clap_bp1: 0.0, clap_bp2: 0.0,
+            tom_env: 0.0, tom_pitch_env: 0.0, tom_phase: 0.0, clap_tom_blend: 0.5
+        },
+        chorus: ChorusState {
+            buf_l: [0.0; 1024], buf_r: [0.0; 1024], idx: 0, lfo1: 0.0, lfo2: 0.25,
+            lp_l: 0.0, lp_r: 0.0
+        },
+        delay: DelayState {
+            buf_l: [0.0; 32768], buf_r: [0.0; 32768], idx: 0,
+            lp_l: 0.0, lp_r: 0.0, hp_l: 0.0, hp_r: 0.0, smooth_delay: 16000.0
+        },
+        reverb: ReverbState {
+            c0_l: [0.0; 1116], c1_l: [0.0; 1277], c2_l: [0.0; 1422], c3_l: [0.0; 1557],
+            c0_r: [0.0; 1139], c1_r: [0.0; 1300], c2_r: [0.0; 1445], c3_r: [0.0; 1580],
+            a0_l: [0.0; 556], a1_l: [0.0; 441], a0_r: [0.0; 579], a1_r: [0.0; 464],
+            ic_l: [0; 4], ic_r: [0; 4], ia_l: [0; 2], ia_r: [0; 2],
+            damp_l: [0.0; 4], damp_r: [0.0; 4]
+        },
+        tape: TapeState {
+            buf_l: [0.0; 512], buf_r: [0.0; 512], idx: 0,
+            wow_phase: 0.0, flutter_phase: 0.0, drift_lp: 0.0
+        }
+    })
+    init_synth_in_place(mut s[0], sample_rate)
+    s
+}
+
+/// Strictly Zero-GC render wrapper enforced at runtime by Blood's @budget(max_heap_allocs: 0).
+@budget(max_heap_allocs: 0)
+priv fn render_zero_alloc(mut s: Synth, mut out_l: [f32], mut out_r: [f32]) -> u32 {
+    render_block(mut s, mut out_l, mut out_r)
+}
+
+priv fn check_block_finite_and_peak(out_l: [f32], out_r: [f32]) -> f32 {
+    let peak: f32 = 0.0
+    for i in 0..out_l.len() {
+        let l: f32 = out_l[i]
+        let r: f32 = out_r[i]
+        assert std.f32.is_finite(l)
+        assert std.f32.is_finite(r)
+        assert abs_f32(l) <= 1.05
+        assert abs_f32(r) <= 1.05
+        let al: f32 = abs_f32(l)
+        let ar: f32 = abs_f32(r)
+        if al > peak { peak = al }
+        if ar > peak { peak = ar }
+    }
+    peak
+}
+
+test "zero heap allocations during real-time render" {
+    let s: Vec<Synth> = make_test_synth(48000.0)
+    load_preset_in_place(mut s[0], 1)
+    set_param_in_place(mut s[0], 19, 1.0) // groove playing
+    note_on_user(mut s[0], 60, 0.9)
+    note_on_user(mut s[0], 64, 0.85)
+    note_on_user(mut s[0], 67, 0.85)
+    trigger_drum_track(mut s[0], 0)
+    trigger_drum_track(mut s[0], 1)
+
+    let out_l: [f32; 128] = [0.0; 128]
+    let out_r: [f32; 128] = [0.0; 128]
+
+    let max_peak: f32 = 0.0
+    for _ in 0..16u64 {
+        let _status: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+        let p: f32 = check_block_finite_and_peak(out_l, out_r)
+        if p > max_peak { max_peak = p }
+    }
+    assert max_peak > 0.05
+}
+
+test "all 5 presets produce musical non-silent finite groove audio" {
+    let s: Vec<Synth> = make_test_synth(48000.0)
+    let out_l: [f32; 128] = [0.0; 128]
+    let out_r: [f32; 128] = [0.0; 128]
+
+    for preset in 0..5u32 {
+        load_preset_in_place(mut s[0], preset)
+        set_param_in_place(mut s[0], 19, 1.0) // groove playing
+        set_param_in_place(mut s[0], 20, 1.0) // drums on
+        set_param_in_place(mut s[0], 22, 1.0) // bass on
+
+        let peak: f32 = 0.0
+        let saw_step_advance: bool = false
+        for b in 0..90u64 {
+            let status: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+            let p: f32 = check_block_finite_and_peak(out_l, out_r)
+            if p > peak { peak = p }
+            let step: u32 = (status >> 4) & 0xF
+            if b > 10 && step > 0 {
+                saw_step_advance = true
+            }
+        }
+        assert peak > 0.05
+        assert saw_step_advance
+    }
+}
+
+test "polyphony, voice stealing, and all notes off" {
+    let s: Vec<Synth> = make_test_synth(48000.0)
+    set_param_in_place(mut s[0], 8, 0.01)  // fast attack
+    set_param_in_place(mut s[0], 11, 0.05) // fast release
+    let out_l: [f32; 128] = [0.0; 128]
+    let out_r: [f32; 128] = [0.0; 128]
+
+    // Trigger 10 notes to exercise 8-voice polyphony + voice stealing
+    for n in 0..10u32 {
+        note_on_user(mut s[0], 48 + n * 2, 0.85)
+    }
+    let st: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+    let active: u32 = st & 0xF
+    assert active == 8
+    let peak: f32 = check_block_finite_and_peak(out_l, out_r)
+    assert peak > 0.02
+
+    all_notes_off_in_place(mut s[0])
+    for _ in 0..160u64 {
+        let _r: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+        let _p: f32 = check_block_finite_and_peak(out_l, out_r)
+    }
+    let st_after: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+    assert (st_after & 0xF) == 0
+}
+
+test "all 4 drum tracks and step matrix" {
+    let s: Vec<Synth> = make_test_synth(48000.0)
+    let out_l: [f32; 128] = [0.0; 128]
+    let out_r: [f32; 128] = [0.0; 128]
+
+    // Verify step set/get
+    set_drum_step_in_place(mut s[0], 2, 5, 1)
+    assert get_drum_step_in_place(s[0], 2, 5) == 1
+    set_drum_step_in_place(mut s[0], 2, 5, 0)
+    assert get_drum_step_in_place(s[0], 2, 5) == 0
+
+    // Verify each of the 4 synthesized drum voices produces finite non-silent audio
+    for track in 0..4u32 {
+        trigger_drum_track(mut s[0], track)
+        let peak: f32 = 0.0
+        for _ in 0..12u64 {
+            let _st: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+            let p: f32 = check_block_finite_and_peak(out_l, out_r)
+            if p > peak { peak = p }
+        }
+        assert peak > 0.01
+        if track == 0 {
+            assert get_meter_in_place(s[0], 2) > 0.1
+        }
+    }
+}
+
+test "arpeggiator modes Up, Down, UpDn" {
+    let s: Vec<Synth> = make_test_synth(48000.0)
+    let out_l: [f32; 128] = [0.0; 128]
+    let out_r: [f32; 128] = [0.0; 128]
+
+    for mode in 1..4u32 {
+        all_notes_off_in_place(mut s[0])
+        set_param_in_place(mut s[0], 21, mode.to_f32())
+        set_param_in_place(mut s[0], 18, 140.0) // fast BPM so arp steps quickly
+        note_on_user(mut s[0], 60, 0.9)
+        note_on_user(mut s[0], 64, 0.9)
+        note_on_user(mut s[0], 67, 0.9)
+
+        let peak: f32 = 0.0
+        for _ in 0..60u64 {
+            let _st: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+            let p: f32 = check_block_finite_and_peak(out_l, out_r)
+            if p > peak { peak = p }
+        }
+        assert peak > 0.03
+        note_off_user(mut s[0], 60)
+        note_off_user(mut s[0], 64)
+        note_off_user(mut s[0], 67)
+    }
+}
+
+test "extreme filter resonance and FX stability" {
+    let s: Vec<Synth> = make_test_synth(48000.0)
+    let out_l: [f32; 128] = [0.0; 128]
+    let out_r: [f32; 128] = [0.0; 128]
+
+    set_param_in_place(mut s[0], 0, 3.0)   // SuperSaw
+    set_param_in_place(mut s[0], 4, 0.98)  // high cutoff
+    set_param_in_place(mut s[0], 5, 0.95)  // max resonance
+    set_param_in_place(mut s[0], 6, 1.0)   // max filter env
+    set_param_in_place(mut s[0], 7, 1.0)   // max drive
+    set_param_in_place(mut s[0], 12, 2.0)  // Chorus II
+    set_param_in_place(mut s[0], 13, 1.0)  // max delay mix
+    set_param_in_place(mut s[0], 15, 1.0)  // max reverb mix
+    set_param_in_place(mut s[0], 16, 1.0)  // max tape wobble
+    note_on_user(mut s[0], 72, 1.0)
+    note_on_user(mut s[0], 76, 1.0)
+    note_on_user(mut s[0], 79, 1.0)
+
+    let peak: f32 = 0.0
+    for _ in 0..40u64 {
+        let _st: u32 = render_zero_alloc(mut s[0], mut out_l, mut out_r)
+        let p: f32 = check_block_finite_and_peak(out_l, out_r)
+        if p > peak { peak = p }
+    }
+    assert peak > 0.05
+    assert get_meter_in_place(s[0], 0) > 0.01
+    assert get_meter_in_place(s[0], 1) > 0.01
+    assert state_size_bytes() > 100000
+}

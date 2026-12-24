@@ -1,0 +1,114 @@
+namespace vice_dsp
+
+pub const PI: f32 = 3.141592653589793
+pub const TAU: f32 = 6.283185307179586
+
+pub fn clamp_f32(x: f32, lo: f32, hi: f32) -> f32 {
+    if !(x >= lo) {
+        lo
+    } else if x > hi {
+        hi
+    } else {
+        x
+    }
+}
+
+pub fn max_f32(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
+
+pub fn abs_f32(x: f32) -> f32 {
+    if x < 0.0 { -x } else { x }
+}
+
+/// Smooth Padé rational approximation of tanh(x), warm and NaN-safe.
+pub fn fast_tanh(x: f32) -> f32 {
+    if !(x > -3.0) {
+        if x < -3.0 { -1.0 } else { 0.0 }
+    } else if x > 3.0 {
+        1.0
+    } else {
+        let x2: f32 = x * x
+        x * (27.0 + x2) / (27.0 + 9.0 * x2)
+    }
+}
+
+/// Fast sine approximation for phase in [0.0, 1.0).
+pub fn fast_sin_norm(phase: f32) -> f32 {
+    let p: f32 = phase - std.f32.floor(phase)
+    let x: f32 = p * 2.0 - 1.0
+    // Parabolic approximation refined for smooth audio LFO & kick sine
+    let y: f32 = 4.0 * x * (1.0 - abs_f32(x))
+    // Extra precision refinement (max error < 0.001)
+    let y_abs: f32 = abs_f32(y)
+    -(y * (0.775 + 0.225 * y_abs))
+}
+
+/// Convert MIDI note number (e.g. 69.0 = A4) to frequency in Hz.
+pub fn midi_to_hz(note: f32) -> f32 {
+    let n: f32 = clamp_f32(note, 0.0, 127.0)
+    440.0 * std.f32.exp2((n - 69.0) * 0.083333336)
+}
+
+/// Two-point PolyBLEP anti-aliasing residual for phase t in [0, 1) and increment dt.
+pub fn poly_blep(t: f32, dt: f32) -> f32 {
+    if dt <= 0.0 {
+        0.0
+    } else if t < dt {
+        let u: f32 = t / dt
+        u + u - u * u - 1.0
+    } else if t > 1.0 - dt {
+        let u: f32 = (t - 1.0) / dt
+        u * u + u + u + 1.0
+    } else {
+        0.0
+    }
+}
+
+/// Map normalized [0, 1] knob to logarithmic cutoff frequency in Hz (45 Hz .. 17.5 kHz).
+pub fn cutoff_norm_to_hz(norm: f32) -> f32 {
+    let n: f32 = clamp_f32(norm, 0.0, 1.0)
+    45.0 * std.f32.exp2(n * 8.6)
+}
+
+/// Map normalized [0, 1] knob to exponential time in seconds.
+pub fn time_norm_to_sec(norm: f32, min_s: f32, max_s: f32) -> f32 {
+    let n: f32 = clamp_f32(norm, 0.0, 1.0)
+    let ratio: f32 = max_s / min_s
+    min_s * std.f32.exp2(n * std.f32.log2(ratio))
+}
+
+/// One-pole exponential coefficient for a given time constant in seconds.
+pub fn one_pole_coeff(seconds: f32, sr: f32) -> f32 {
+    let samples: f32 = max_f32(seconds * sr, 1.0)
+    clamp_f32(1.0 - std.f32.exp(-1.0 / samples), 0.00001, 0.9999)
+}
+
+/// Sanitize audio sample against NaN/Inf and denormals.
+pub fn clean_sample(x: f32) -> f32 {
+    if !std.f32.is_finite(x) {
+        0.0
+    } else if abs_f32(x) < 0.0000000001 {
+        0.0
+    } else {
+        x
+    }
+}
+
+/// Deterministic xorshift32 PRNG step (wrapping arithmetic, zero heap allocs).
+@overflow(wrap)
+pub fn xorshift32(mut state: u32) -> u32 {
+    let x: u32 = if state == 0 { 0x9E3779B9 } else { state }
+    let x1: u32 = x ^ (x << 13)
+    let x2: u32 = x1 ^ (x1 >> 17)
+    let x3: u32 = x2 ^ (x2 << 5)
+    state = x3
+    x3
+}
+
+/// Deterministic white noise in [-1.0, 1.0].
+pub fn next_noise(mut rng: u32) -> f32 {
+    let r: u32 = xorshift32(mut rng)
+    let u: f32 = (r >> 8).to_f32() * 0.000000059604645
+    u * 2.0 - 1.0
+}

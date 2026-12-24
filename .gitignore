@@ -1,0 +1,4 @@
+dsp/.blood/
+.vercel/
+.DS_Store
+node_modules/

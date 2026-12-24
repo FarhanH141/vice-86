@@ -1,0 +1,232 @@
+namespace vice_dsp
+
+// ============================================================================
+// VICE-86 Zero-GC Blood WebAssembly C-ABI Exports (141 Labs)
+// ============================================================================
+
+@export("vice_state_size")
+pub fn vice_state_size() -> u32 {
+    state_size_bytes()
+}
+
+pub fn state_size_bytes() -> u32 {
+    std.mem.size_of<Synth>().to_u32()
+}
+
+@export("vice_init")
+pub fn vice_init(mut s: Synth, sample_rate: f32) -> u32 {
+    init_synth_in_place(mut s, sample_rate)
+    1
+}
+
+@export("vice_note_on")
+pub fn vice_note_on(mut s: Synth, midi_note: u32, velocity: f32) {
+    note_on_user(mut s, midi_note, velocity)
+}
+
+@export("vice_note_off")
+pub fn vice_note_off(mut s: Synth, midi_note: u32) {
+    note_off_user(mut s, midi_note)
+}
+
+@export("vice_all_notes_off")
+pub fn vice_all_notes_off(mut s: Synth) {
+    all_notes_off_in_place(mut s)
+}
+
+@export("vice_load_preset")
+pub fn vice_load_preset(mut s: Synth, preset_id: u32) {
+    load_preset_in_place(mut s, preset_id)
+}
+
+@export("vice_set_param")
+pub fn vice_set_param(mut s: Synth, param_id: u32, value: f32) {
+    set_param_in_place(mut s, param_id, value)
+}
+
+pub fn set_param_in_place(mut s: Synth, param_id: u32, value: f32) {
+    let idx: u64 = param_id.to_u64()
+    if idx >= 23 {
+        return
+    }
+    let clamped: f32 = if idx == P_WAVEFORM {
+        clamp_f32(value, 0.0, 3.0)
+    } else if idx == P_PWM {
+        clamp_f32(value, 0.05, 0.95)
+    } else if idx == P_RESONANCE {
+        clamp_f32(value, 0.0, 0.95)
+    } else if idx == P_CHORUS_MODE {
+        clamp_f32(value, 0.0, 2.0)
+    } else if idx == P_BPM {
+        clamp_f32(value, 70.0, 150.0)
+    } else if idx == P_ARP_MODE {
+        clamp_f32(value, 0.0, 3.0)
+    } else {
+        clamp_f32(value, 0.0, 1.0)
+    }
+
+    let prev_groove: f32 = s.params[P_GROOVE_PLAYING]
+    s.params[idx] = clamped
+
+    if idx == P_GROOVE_PLAYING {
+        if clamped >= 0.5 && prev_groove < 0.5 {
+            // Reset groove clock so step 0 hits immediately on Play!
+            s.current_step = 0
+            s.bar_index = 0
+            s.seq_sample_acc = 0.0
+            s.seq_started = 0
+        } else if clamped < 0.5 && prev_groove >= 0.5 {
+            // Stop groove voices cleanly
+            release_all_groove_voices(mut s)
+            s.bass.gate = 0
+            s.seq_started = 0
+        }
+    } else if idx == P_GROOVE_BASS && clamped < 0.5 {
+        s.bass.gate = 0
+    } else if idx == P_ARP_MODE && clamped < 0.5 && s.arp_active != 0 {
+        release_voice_note(mut s, s.arp_last_note, 0)
+        s.arp_active = 0
+    }
+}
+
+@export("vice_set_drum_step")
+pub fn vice_set_drum_step(mut s: Synth, track: u32, step: u32, active: u32) {
+    set_drum_step_in_place(mut s, track, step, active)
+}
+
+pub fn set_drum_step_in_place(mut s: Synth, track: u32, step: u32, active: u32) {
+    let t: u64 = track.to_u64()
+    let st: u64 = step.to_u64()
+    if t < NUM_TRACKS && st < NUM_STEPS {
+        s.drums.pattern[t * 16 + st] = if active != 0 { 1 } else { 0 }
+    }
+}
+
+@export("vice_get_drum_step")
+pub fn vice_get_drum_step(s: Synth, track: u32, step: u32) -> u32 {
+    get_drum_step_in_place(s, track, step)
+}
+
+pub fn get_drum_step_in_place(s: Synth, track: u32, step: u32) -> u32 {
+    let t: u64 = track.to_u64()
+    let st: u64 = step.to_u64()
+    if t < NUM_TRACKS && st < NUM_STEPS {
+        s.drums.pattern[t * 16 + st]
+    } else {
+        0
+    }
+}
+
+@export("vice_trigger_drum")
+pub fn vice_trigger_drum(mut s: Synth, track: u32) {
+    trigger_drum_track(mut s, track)
+}
+
+@export("vice_render")
+pub fn vice_render(mut s: Synth, mut out_l: [f32], mut out_r: [f32]) -> u32 {
+    render_block(mut s, mut out_l, mut out_r)
+}
+
+@export("vice_get_meter")
+pub fn vice_get_meter(s: Synth, which: u32) -> f32 {
+    get_meter_in_place(s, which)
+}
+
+pub fn get_meter_in_place(s: Synth, which: u32) -> f32 {
+    if which == 0 {
+        s.peak_l
+    } else if which == 1 {
+        s.peak_r
+    } else if which == 2 {
+        s.kick_energy
+    } else {
+        0.0
+    }
+}
+
+/// Core Zero-GC audio rendering loop (called from both Wasm export and native tests).
+pub fn render_block(mut s: Synth, mut out_l: [f32], mut out_r: [f32]) -> u32 {
+    let n: u64 = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    let bpm: f32 = clamp_f32(s.params[P_BPM], 70.0, 150.0)
+    let samples_per_step: f32 = (s.sample_rate * 60.0) / (bpm * 4.0)
+    let seq_running: bool = s.params[P_GROOVE_PLAYING] >= 0.5
+        || (s.params[P_ARP_MODE] >= 0.5 && s.held_count > 0)
+
+    let block_peak_l: f32 = 0.0
+    let block_peak_r: f32 = 0.0
+    let last_active: u32 = 0
+
+    for i in 0..n {
+        // Sample-accurate 16-step sequencer & arpeggiator clock
+        if seq_running {
+            if s.seq_started == 0 {
+                s.seq_started = 1
+                s.seq_sample_acc = 0.0
+                advance_sequencer_step(mut s, samples_per_step)
+            } else {
+                s.seq_sample_acc += 1.0
+                if s.seq_sample_acc >= samples_per_step {
+                    s.seq_sample_acc -= samples_per_step
+                    let next_step: u32 = (s.current_step + 1) & 15
+                    s.current_step = next_step
+                    if next_step == 0 {
+                        s.bar_index = (s.bar_index + 1) & 3
+                    }
+                    advance_sequencer_step(mut s, samples_per_step)
+                }
+            }
+        }
+
+        // Smooth cutoff parameter & gentle PWM LFO (0.42 Hz)
+        s.smooth_cutoff += (s.params[P_CUTOFF] - s.smooth_cutoff) * 0.004
+        s.lfo_pwm_phase += 0.42 * s.inv_sr
+        if s.lfo_pwm_phase >= 1.0 { s.lfo_pwm_phase -= 1.0 }
+        let pwm_lfo: f32 = fast_sin_norm(s.lfo_pwm_phase)
+
+        // 1. 8-voice analog poly synth
+        let (v_l, v_r, active_v): (f32, f32, u32) = render_voices_sample(mut s, pwm_lfo)
+        last_active = active_v
+
+        // 2. Juno BBD Stereo Chorus (applied to synth voices before delay/reverb!)
+        let (ch_l, ch_r): (f32, f32) = process_chorus(mut s, v_l, v_r)
+
+        // 3. Pumping 80s analog octave bassline
+        let bass_sig: f32 = render_bass_sample(mut s)
+
+        // 4. 4-channel 1986 LinnDrum / Simmons drum machine
+        let (d_l, d_r): (f32, f32) = render_drums_sample(mut s)
+
+        // 5. Stereo Ping-Pong Tape Echo (synth + touch of snare/clap)
+        let (del_l, del_r): (f32, f32) = process_delay(mut s, ch_l, ch_r)
+
+        // 6. Stereo Neon Hall Reverb (synth + echo + touch of drums for cohesive 80s room)
+        let rev_in_l: f32 = del_l + d_l * 0.18
+        let rev_in_r: f32 = del_r + d_r * 0.18
+        let (rev_l, rev_r): (f32, f32) = process_reverb(mut s, rev_in_l, rev_in_r)
+
+        // Combine full stereo bus (keep kick & bass punchy and centered!)
+        let bus_l: f32 = rev_l + bass_sig + d_l * 0.85
+        let bus_r: f32 = rev_r + bass_sig + d_r * 0.85
+
+        // 7. Master VHS Tape Wobble + DC Blocker + Soft-Clip Limiter
+        let (final_l, final_r): (f32, f32) = process_tape_and_master(mut s, bus_l, bus_r)
+
+        out_l[i] = final_l
+        out_r[i] = final_r
+
+        let al: f32 = abs_f32(final_l)
+        let ar: f32 = abs_f32(final_r)
+        if al > block_peak_l { block_peak_l = al }
+        if ar > block_peak_r { block_peak_r = ar }
+
+        // Smoothly decay kick energy meter for pulsing Vice City palm horizon
+        s.kick_energy *= 1.0 - s.inv_sr * 7.5
+        if s.kick_energy < 0.0005 { s.kick_energy = 0.0 }
+    }
+
+    // Smooth peak meters
+    s.peak_l = if block_peak_l > s.peak_l { block_peak_l } else { s.peak_l * 0.84 + block_peak_l * 0.16 }
+    s.peak_r = if block_peak_r > s.peak_r { block_peak_r } else { s.peak_r * 0.84 + block_peak_r * 0.16 }
+
+    (last_active & 0xF) | ((s.current_step & 0xF) << 4)
+}
