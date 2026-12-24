@@ -1,4 +1,6 @@
-// VICE-86 — 141 Labs // Main UI Controller, CRT Horizon Scope & AudioWorklet Client
+// VICE-86 — 141 Labs // Main UI Controller, CRT Horizon Scope, PRISM-3D Bridge & AudioWorklet Client
+
+import { Prism3DRenderer } from './renderer3d.js';
 
 // ============================================================================
 // PRESET DEFINITIONS (Mirrors Blood Wasm DSP defaults so knobs stay in sync)
@@ -16,6 +18,9 @@ const PRESETS = [
     num: 'P01',
     name: 'OCEAN DRIVE',
     bpm: 108,
+    key: 'Am',
+    wave: 'SAW',
+    chorus: 'CHORUS I',
     params: {
       0: 0,    // SAW
       1: 0.28, // detune
@@ -51,6 +56,9 @@ const PRESETS = [
     num: 'P02',
     name: 'LEONIDA NIGHTS',
     bpm: 118,
+    key: 'Dm',
+    wave: 'SUPERSAW',
+    chorus: 'CHORUS II',
     params: {
       0: 3,    // SUPERSAW
       1: 0.52, // detune
@@ -86,6 +94,9 @@ const PRESETS = [
     num: 'P03',
     name: 'STARFISH ISLAND',
     bpm: 94,
+    key: 'Fm',
+    wave: 'TRIANGLE',
+    chorus: 'CHORUS II',
     params: {
       0: 2,    // TRI
       1: 0.22, // detune
@@ -121,6 +132,9 @@ const PRESETS = [
     num: 'P04',
     name: 'MALIBU CLUB',
     bpm: 122,
+    key: 'Cm',
+    wave: 'PULSE PWM',
+    chorus: 'CHORUS I',
     params: {
       0: 1,    // PULSE / PWM
       1: 0.30, // detune
@@ -156,6 +170,9 @@ const PRESETS = [
     num: 'P05',
     name: 'NEON PALMS',
     bpm: 100,
+    key: 'Em',
+    wave: 'SAW TAPE',
+    chorus: 'CHORUS II',
     params: {
       0: 0,    // SAW
       1: 0.44, // detune
@@ -269,7 +286,38 @@ const state = {
   smoothKick: 0,
   smoothPeakL: 0,
   smoothPeakR: 0,
+
+  // Visual Stage & PRISM-3D State
+  stageMode: 'geo', // 'scope' | 'geo' | 'cards' | 'outrun'
+  stageExpanded: false,
+  shape3d: 0, // 0=Torus, 1=Crystal, 2=Sphere, 3=4D Cube
+  palette3d: 0, // 0=Miami, 1=Cyber, 2=Solar, 3=Arctic
+  wire3d: true,
+  outrunTurbo: false,
+  yaw3d: 0,
+  pitch3d: 0,
+  zoom3d: 1.0,
+  bank3d: 0,
+  audioWasmMeta: null,
+  prismWasmMeta: null,
 };
+
+const PALETTES_3D = [
+  { id: 0, name: 'MIAMI' },
+  { id: 1, name: 'CYBER' },
+  { id: 2, name: 'SOLAR' },
+  { id: 3, name: 'ARCTIC' },
+];
+
+const STAGE_MODE_META = {
+  scope: { scene: -1, label: 'LEONIDA HORIZON SCOPE • DUAL-TRACE CRT' },
+  geo: { scene: 0, label: 'PRISM-3D // MORPHING GEOMETRY • DRAG TO ORBIT • WHEEL ZOOM' },
+  cards: { scene: 1, label: 'PRISM-3D // SPATIAL PRESET CARDS • SWIPE OR CLICK PRESETS' },
+  outrun: { scene: 2, label: 'PRISM-3D // OUTRUN CANYON FLIGHT • DRAG TO BANK' },
+};
+
+let renderer3d = null;
+let scopeResizeFn = null;
 
 const knobControllers = new Map();
 const faderControllers = new Map();
@@ -281,8 +329,38 @@ const drumTrackButtons = [];
 // AUDIO ENGINE BOOTSTRAP (LAZY + ZERO-FRICTION AUTOPLAY RESUME)
 // ============================================================================
 
-async function prefetchWasmAndMeta() {
+function updateWasmTelemetryBadge() {
   const telWasm = document.getElementById('telWasm');
+  if (!telWasm) return;
+
+  const fmtKb = (m) => {
+    if (!m) return '--';
+    if (typeof m.gzipBytes === 'number') return `${(m.gzipBytes / 1024).toFixed(1)}K`;
+    if (typeof m.rawBytes === 'number') return `${(m.rawBytes / 1024).toFixed(1)}K`;
+    return '--';
+  };
+
+  const aTxt = fmtKb(state.audioWasmMeta);
+  const pTxt = fmtKb(state.prismWasmMeta);
+  telWasm.textContent = `A ${aTxt} • 3D ${pTxt}`;
+
+  const parts = [];
+  if (state.audioWasmMeta) {
+    const gz = state.audioWasmMeta.gzipBytes;
+    const raw = state.audioWasmMeta.rawBytes;
+    parts.push(`vice86.wasm: ${gz ? `${gz.toLocaleString()} B gz / ` : ''}${raw ? `${raw.toLocaleString()} B raw` : '--'}`);
+  }
+  if (state.prismWasmMeta) {
+    const gz = state.prismWasmMeta.gzipBytes;
+    const raw = state.prismWasmMeta.rawBytes;
+    parts.push(`prism3d.wasm: ${gz ? `${gz.toLocaleString()} B gz / ` : ''}${raw ? `${raw.toLocaleString()} B raw` : '--'}`);
+  }
+  if (parts.length > 0) {
+    telWasm.title = parts.join(' | ');
+  }
+}
+
+async function prefetchWasmAndMeta() {
   let meta = null;
 
   try {
@@ -298,21 +376,14 @@ async function prefetchWasmAndMeta() {
     const wasmRes = await fetch('./vice86.wasm');
     if (wasmRes.ok) {
       state.wasmBytes = await wasmRes.arrayBuffer();
-      if (meta && typeof meta.gzipBytes === 'number') {
-        const gzKb = (meta.gzipBytes / 1024).toFixed(1);
-        const rawKb = ((meta.rawBytes || state.wasmBytes.byteLength) / 1024).toFixed(1);
-        telWasm.textContent = `${gzKb} KB gz`;
-        telWasm.title = `Gzipped: ${meta.gzipBytes.toLocaleString()} B | Raw: ${(meta.rawBytes || state.wasmBytes.byteLength).toLocaleString()} B`;
-      } else {
-        const rawKb = (state.wasmBytes.byteLength / 1024).toFixed(1);
-        telWasm.textContent = `${rawKb} KB`;
-        telWasm.title = `Raw Wasm: ${state.wasmBytes.byteLength.toLocaleString()} B`;
-      }
-    } else {
-      telWasm.textContent = 'PENDING';
+      state.audioWasmMeta = {
+        rawBytes: (meta && typeof meta.rawBytes === 'number') ? meta.rawBytes : state.wasmBytes.byteLength,
+        gzipBytes: (meta && typeof meta.gzipBytes === 'number') ? meta.gzipBytes : null,
+      };
+      updateWasmTelemetryBadge();
     }
   } catch {
-    telWasm.textContent = 'OFFLINE';
+    updateWasmTelemetryBadge();
   }
 }
 
@@ -347,9 +418,9 @@ async function ensureAudio() {
         const res = await fetch('./vice86.wasm');
         if (!res.ok) throw new Error(`Failed to fetch vice86.wasm (${res.status})`);
         state.wasmBytes = await res.arrayBuffer();
-        const telWasm = document.getElementById('telWasm');
-        if (telWasm && (telWasm.textContent === '-- KB' || telWasm.textContent === 'PENDING')) {
-          telWasm.textContent = `${(state.wasmBytes.byteLength / 1024).toFixed(1)} KB`;
+        if (!state.audioWasmMeta) {
+          state.audioWasmMeta = { rawBytes: state.wasmBytes.byteLength, gzipBytes: null };
+          updateWasmTelemetryBadge();
         }
       }
 
@@ -880,6 +951,9 @@ function applyPresetUI(presetId) {
 
   // Apply fallback drum grid immediately (overwritten by authoritative Wasm grid once replied)
   applyDrumGrid(preset.fallbackDrums);
+
+  // Sync 3D Spatial Preset Cards carousel with active VICE-86 preset
+  sync3DCardToPreset(preset);
 }
 
 function loadPreset(presetId) {
@@ -1290,9 +1364,18 @@ function initKeyboard() {
 
   // Computer keyboard listener
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.repeat || e.metaKey || e.ctrlKey) return;
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    // Alt+1..5 loads presets 0..4
+    if (e.altKey) {
+      if (e.code >= 'Digit1' && e.code <= 'Digit5') {
+        e.preventDefault();
+        loadPreset(Number(e.code.slice(5)) - 1);
+      }
+      return;
+    }
 
     if (e.code === 'Space') {
       e.preventDefault();
@@ -1315,10 +1398,11 @@ function initKeyboard() {
       return;
     }
 
-    // Shift+1..5 loads presets 0..4
-    if (e.shiftKey && e.code >= 'Digit1' && e.code <= 'Digit5') {
+    // Shift+1..4 switches Visual Stage mode (SCOPE / 3D GEO / 3D CARDS / 3D OUTRUN)
+    if (e.shiftKey && e.code >= 'Digit1' && e.code <= 'Digit4') {
       e.preventDefault();
-      loadPreset(Number(e.code.slice(5)) - 1);
+      const modes = ['scope', 'geo', 'cards', 'outrun'];
+      setStageMode(modes[Number(e.code.slice(5)) - 1]);
       return;
     }
 
@@ -1379,30 +1463,379 @@ function initWebMidi() {
 }
 
 // ============================================================================
-// CRT NEON OSCILLOSCOPE & VICE CITY OUTRUN HORIZON CANVAS
+// PRISM-3D VISUAL STAGE CONTROLS & GESTURES
 // ============================================================================
 
-function initScopeCanvas() {
+function sync3DCardToPreset(preset) {
+  const label = document.getElementById('cardActiveLabel');
+  if (label) {
+    label.textContent = `${String(preset.id + 1).padStart(2, '0')} ${preset.name}`;
+  }
+  const flipBtn = document.getElementById('cardFlipBtn');
+  if (flipBtn) {
+    flipBtn.classList.remove('active');
+    flipBtn.setAttribute('aria-pressed', 'false');
+  }
+  if (renderer3d) {
+    renderer3d.setCard(preset.id);
+    renderer3d.setCardInfo({
+      id: preset.id,
+      num: preset.num,
+      name: preset.name,
+      bpm: preset.bpm,
+      key: preset.key || 'Am',
+      wave: preset.wave || 'SAW',
+      chorus: preset.chorus || 'CHORUS I',
+      cutoff: formatParamValue(preset.params[4], 'hz'),
+      reverb: formatParamValue(preset.params[15], 'pct'),
+    });
+  }
+}
+
+function setStageMode(mode) {
+  if (!STAGE_MODE_META[mode]) return;
+  state.stageMode = mode;
+  const is3d = mode !== 'scope';
+  const screen = document.getElementById('crtScreen');
+  screen.classList.toggle('mode-3d', is3d);
+  screen.classList.toggle('mode-scope', !is3d);
+
+  document.querySelectorAll('.stage-mode-btn').forEach((btn) => {
+    const active = btn.dataset.stageMode === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  document.getElementById('hudModeLabel').textContent = STAGE_MODE_META[mode].label;
+
+  document.getElementById('ctrl3dGeo').classList.toggle('hidden', mode !== 'geo');
+  document.getElementById('ctrl3dCards').classList.toggle('hidden', mode !== 'cards');
+  document.getElementById('ctrl3dOutrun').classList.toggle('hidden', mode !== 'outrun');
+
+  if (renderer3d && is3d) {
+    renderer3d.setScene(STAGE_MODE_META[mode].scene);
+    if (mode === 'cards') {
+      renderer3d.setParam(3, 1.0);
+      sync3DCardToPreset(PRESETS[state.presetId] || PRESETS[0]);
+    } else if (mode === 'outrun') {
+      renderer3d.setParam(3, state.outrunTurbo ? 1.95 : 0.95);
+    } else {
+      renderer3d.setParam(3, 1.0);
+      renderer3d.setParam(9, 0);
+    }
+  }
+
+  if (!is3d) {
+    const tel3d = document.getElementById('tel3d');
+    if (tel3d) tel3d.textContent = 'SCOPE 60Hz';
+  }
+
+  // Resize canvases immediately after CSS class toggle
+  requestAnimationFrame(() => {
+    if (scopeResizeFn) scopeResizeFn();
+    if (renderer3d) renderer3d.resize();
+  });
+}
+
+function reset3DView() {
+  state.yaw3d = 0;
+  state.pitch3d = 0;
+  state.zoom3d = 1.0;
+  state.bank3d = 0;
+  const flipBtn = document.getElementById('cardFlipBtn');
+  if (flipBtn) {
+    flipBtn.classList.remove('active');
+    flipBtn.setAttribute('aria-pressed', 'false');
+  }
+  if (renderer3d) {
+    renderer3d.resetView();
+    renderer3d.setParam(6, 1); // re-enable auto_orbit
+    renderer3d.setParam(5, state.wire3d ? 1 : 0);
+    if (state.stageMode === 'outrun') {
+      renderer3d.setParam(3, state.outrunTurbo ? 1.95 : 0.95);
+    }
+  }
+}
+
+function init3DStageControls() {
+  // Stage mode buttons
+  document.querySelectorAll('.stage-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setStageMode(btn.dataset.stageMode);
+    });
+  });
+
+  // Expand / Compact toggle
+  const expandBtn = document.getElementById('stageExpandBtn');
+  const expandIcon = document.getElementById('stageExpandIcon');
+  const expandText = document.getElementById('stageExpandText');
+  const screen = document.getElementById('crtScreen');
+
+  expandBtn.addEventListener('click', () => {
+    state.stageExpanded = !state.stageExpanded;
+    screen.classList.toggle('expanded', state.stageExpanded);
+    expandBtn.classList.toggle('active', state.stageExpanded);
+    expandBtn.setAttribute('aria-pressed', String(state.stageExpanded));
+    expandIcon.textContent = state.stageExpanded ? '⤡' : '⤢';
+    expandText.textContent = state.stageExpanded ? 'COMPACT' : 'EXPAND 3D';
+  });
+
+  // 3D GEO Shape switcher
+  document.querySelectorAll('[data-shape]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const shape = Number(btn.dataset.shape);
+      state.shape3d = shape;
+      document.querySelectorAll('[data-shape]').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.shape) === shape);
+      });
+      if (renderer3d) renderer3d.setShape(shape);
+    });
+  });
+
+  // 3D CARDS Prev / Next / Flip (synced with VICE-86 presets!)
+  document.getElementById('cardPrevBtn').addEventListener('click', () => {
+    const next = (state.presetId - 1 + PRESETS.length) % PRESETS.length;
+    loadPreset(next);
+  });
+
+  document.getElementById('cardNextBtn').addEventListener('click', () => {
+    const next = (state.presetId + 1) % PRESETS.length;
+    loadPreset(next);
+  });
+
+  const flipBtn = document.getElementById('cardFlipBtn');
+  flipBtn.addEventListener('click', () => {
+    if (!renderer3d) return;
+    const flipped = renderer3d.flipCard();
+    flipBtn.classList.toggle('active', flipped);
+    flipBtn.setAttribute('aria-pressed', String(flipped));
+  });
+
+  // 3D OUTRUN Cruise / Turbo speed
+  const cruiseBtn = document.getElementById('outrunCruiseBtn');
+  const turboBtn = document.getElementById('outrunTurboBtn');
+  const setOutrunSpeed = (turbo) => {
+    state.outrunTurbo = turbo;
+    cruiseBtn.classList.toggle('active', !turbo);
+    cruiseBtn.setAttribute('aria-pressed', String(!turbo));
+    turboBtn.classList.toggle('active', turbo);
+    turboBtn.setAttribute('aria-pressed', String(turbo));
+    if (renderer3d) renderer3d.setParam(3, turbo ? 1.95 : 0.95);
+  };
+  cruiseBtn.addEventListener('click', () => setOutrunSpeed(false));
+  turboBtn.addEventListener('click', () => setOutrunSpeed(true));
+
+  // Shared: Wireframe toggle
+  const wireBtn = document.getElementById('wireToggleBtn');
+  wireBtn.addEventListener('click', () => {
+    state.wire3d = !state.wire3d;
+    wireBtn.classList.toggle('active', state.wire3d);
+    wireBtn.setAttribute('aria-pressed', String(state.wire3d));
+    if (renderer3d) renderer3d.setParam(5, state.wire3d ? 1 : 0);
+  });
+
+  // Shared: Palette cycle
+  const palBtn = document.getElementById('paletteCycleBtn');
+  const palSwatch = document.getElementById('paletteSwatch');
+  const palName = document.getElementById('paletteName');
+  palBtn.addEventListener('click', () => {
+    state.palette3d = (state.palette3d + 1) % PALETTES_3D.length;
+    const pal = PALETTES_3D[state.palette3d];
+    palName.textContent = pal.name;
+    palSwatch.className = `palette-swatch swatch-${pal.id}`;
+    if (renderer3d) renderer3d.setPalette(pal.id);
+  });
+
+  // Shared: Reset view
+  document.getElementById('resetViewBtn').addEventListener('click', () => {
+    reset3DView();
+  });
+
+  // Interactive 3D Viewport Gestures (drag orbit/swipe/bank, wheel zoom, hover tilt, dblclick reset)
+  let dragging = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let lastX = 0;
+  let lastY = 0;
+
+  screen.addEventListener('pointerdown', (e) => {
+    if (state.stageMode === 'scope') return;
+    if (e.target.closest('.stage-3d-controls')) return;
+    e.preventDefault();
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    screen.classList.add('dragging');
+    try { screen.setPointerCapture(e.pointerId); } catch {}
+
+    if (state.stageMode === 'geo' && renderer3d) {
+      renderer3d.setParam(6, 0); // pause auto-orbit while user manually orbits
+    }
+  });
+
+  screen.addEventListener('pointermove', (e) => {
+    if (state.stageMode === 'scope' || !renderer3d) return;
+
+    const rect = screen.getBoundingClientRect();
+    const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+    const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+    renderer3d.setParam(7, nx);
+    renderer3d.setParam(8, ny);
+
+    if (!dragging) return;
+
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+
+    if (state.stageMode === 'geo') {
+      state.yaw3d += dx * 0.011;
+      state.pitch3d = Math.max(-1.35, Math.min(1.35, state.pitch3d + dy * 0.009));
+      renderer3d.setParam(0, state.yaw3d);
+      renderer3d.setParam(1, state.pitch3d);
+    } else if (state.stageMode === 'outrun') {
+      const totalDx = e.clientX - dragStartX;
+      state.bank3d = Math.max(-1, Math.min(1, totalDx / Math.max(90, rect.width * 0.22)));
+      state.pitch3d = Math.max(-0.42, Math.min(0.42, state.pitch3d + dy * 0.004));
+      renderer3d.setParam(9, state.bank3d);
+      renderer3d.setParam(1, state.pitch3d);
+    }
+  });
+
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    screen.classList.remove('dragging');
+    try { screen.releasePointerCapture(e.pointerId); } catch {}
+
+    if (state.stageMode === 'cards') {
+      const swipeDx = e.clientX - dragStartX;
+      if (Math.abs(swipeDx) >= 40) {
+        const delta = swipeDx < 0 ? 1 : -1;
+        const next = (state.presetId + delta + PRESETS.length) % PRESETS.length;
+        loadPreset(next);
+      }
+    } else if (state.stageMode === 'outrun' && renderer3d) {
+      state.bank3d = 0;
+      renderer3d.setParam(9, 0); // level wings smoothly on release
+    }
+  };
+
+  screen.addEventListener('pointerup', endDrag);
+  screen.addEventListener('pointercancel', endDrag);
+
+  screen.addEventListener('pointerleave', () => {
+    if (!dragging && renderer3d && state.stageMode !== 'scope') {
+      renderer3d.setParam(7, 0);
+      renderer3d.setParam(8, 0);
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    if (dragging) {
+      dragging = false;
+      screen.classList.remove('dragging');
+      if (state.stageMode === 'outrun' && renderer3d) {
+        state.bank3d = 0;
+        renderer3d.setParam(9, 0);
+      }
+    }
+  });
+
+  screen.addEventListener('wheel', (e) => {
+    if (state.stageMode === 'scope' || !renderer3d) return;
+    e.preventDefault();
+    const step = e.deltaY > 0 ? -0.08 : 0.08;
+    state.zoom3d = Math.max(0.55, Math.min(1.85, state.zoom3d + step));
+    renderer3d.setParam(2, state.zoom3d);
+  }, { passive: false });
+
+  screen.addEventListener('dblclick', (e) => {
+    if (state.stageMode === 'scope') return;
+    if (e.target.closest('.stage-3d-controls')) return;
+    reset3DView();
+  });
+}
+
+// ============================================================================
+// CRT NEON OSCILLOSCOPE, VICE CITY HORIZON & PRISM-3D UNIFIED 60FPS LOOP
+// ============================================================================
+
+function initVisualStage() {
+  const screen = document.getElementById('crtScreen');
   const canvas = document.getElementById('scopeCanvas');
+  const glCanvas = document.getElementById('gl3dCanvas');
+  const wireCanvas = document.getElementById('wire3dCanvas');
+  const tel3dEl = document.getElementById('tel3d');
+  const hud3dTag = document.getElementById('hud3dTag');
   const ctx = canvas.getContext('2d');
 
+  renderer3d = new Prism3DRenderer({
+    glCanvas,
+    wireCanvas,
+    onMeta(meta) {
+      state.prismWasmMeta = meta;
+      updateWasmTelemetryBadge();
+    },
+    onStatus(status) {
+      if (!hud3dTag) return;
+      if (status === 'ready') {
+        hud3dTag.textContent = renderer3d.getBackend() === 'webgl2' ? 'PRISM WEBGL2' : 'PRISM 2D';
+      } else if (status === 'error') {
+        hud3dTag.textContent = 'PRISM STANDBY';
+      } else {
+        hud3dTag.textContent = 'PRISM BOOT';
+      }
+    },
+  });
+
+  // Initial PRISM-3D defaults
+  renderer3d.setScene(STAGE_MODE_META[state.stageMode].scene);
+  renderer3d.setShape(state.shape3d);
+  renderer3d.setPalette(state.palette3d);
+  renderer3d.setParam(5, state.wire3d ? 1 : 0);
+  renderer3d.setParam(6, 1); // auto_orbit ON
+  renderer3d.setParam(2, 1.0); // zoom 1.0
+  renderer3d.load();
+
   let width = 1120;
-  let height = 176;
+  let height = 184;
   let gridScroll = 0;
   let lastTime = performance.now();
+  let lastTelUpdate = 0;
+
+  // Reused per-frame audio-reactive packet (zero heap allocations per frame)
+  const audioFrame = {
+    kick: 0,
+    level: 0,
+    bpm: 108,
+    waveL: state.telemetry.waveL,
+    waveR: state.telemetry.waveR,
+    waveOffset: 0,
+    wasmReady: false,
+  };
 
   const resize = () => {
-    const rect = canvas.getBoundingClientRect();
+    const rect = screen.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = Math.max(300, Math.floor(rect.width));
     height = Math.max(120, Math.floor(rect.height));
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (renderer3d) renderer3d.resize();
   };
 
+  scopeResizeFn = resize;
   resize();
   window.addEventListener('resize', resize);
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => resize());
+    ro.observe(screen);
+  }
 
   // Subtle starfield positions
   const stars = Array.from({ length: 34 }, (_, i) => ({
@@ -1472,12 +1905,42 @@ function initScopeCanvas() {
   }
 
   function drawFrame(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
 
     const t = state.telemetry;
     state.smoothKick = Math.max(t.kickEnergy, state.smoothKick * 0.86);
     const kick = Math.min(1, state.smoothKick);
+
+    // 3D Stage Modes: PRISM-3D Blood WebAssembly + WebGL2 + Neon Wireframes
+    if (state.stageMode !== 'scope' && renderer3d) {
+      audioFrame.kick = kick;
+      audioFrame.level = Math.min(1, Math.max(state.smoothPeakL, state.smoothPeakR, t.peakL, t.peakR));
+      audioFrame.bpm = state.bpm;
+      audioFrame.waveL = t.waveL;
+      audioFrame.waveR = t.waveR;
+      audioFrame.waveOffset = t.waveOffset;
+      audioFrame.wasmReady = state.wasmReady;
+
+      const stats = renderer3d.render(dt, now, audioFrame);
+
+      if (tel3dEl && now - lastTelUpdate >= 100) {
+        lastTelUpdate = now;
+        if (stats.ready) {
+          const usText = stats.stepUs >= 1000
+            ? `${(stats.stepUs / 1000).toFixed(1)}ms`
+            : stats.stepUs < 50
+              ? '<100µs'
+              : `${Math.round(stats.stepUs)}µs`;
+          tel3dEl.textContent = `${stats.triCount}T • ${usText}`;
+        } else {
+          tel3dEl.textContent = 'STANDBY';
+        }
+      }
+
+      requestAnimationFrame(drawFrame);
+      return;
+    }
 
     const horizonY = height * 0.56;
 
@@ -1651,11 +2114,13 @@ function init() {
   initFaders();
   initDrumMatrix();
   initTransportAndSelectors();
+  init3DStageControls();
   initKeyboard();
   initWebMidi();
-  initScopeCanvas();
+  initVisualStage();
 
   applyPresetUI(0);
+  setStageMode(state.stageMode);
   prefetchWasmAndMeta();
 }
 

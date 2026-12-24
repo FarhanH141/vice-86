@@ -1,0 +1,334 @@
+namespace prism3d_wasm
+
+// ============================================================================
+// PRISM-3D Zero-GC Blood WebAssembly C-ABI Exports (141 Labs — VICE-86)
+// ============================================================================
+
+@export("prism_state_size")
+pub fn prism_state_size() -> u32 {
+    state_size_bytes()
+}
+
+pub fn state_size_bytes() -> u32 {
+    std.mem.size_of<Engine3D>().to_u32()
+}
+
+@export("prism_init")
+pub fn prism_init(mut s: Engine3D) -> u32 {
+    init_engine_in_place(mut s)
+    1
+}
+
+pub fn init_engine_in_place(mut s: Engine3D) {
+    s.scene = SCENE_GEO
+    s.shape = SHAPE_TORUS
+    s.prev_shape = SHAPE_TORUS
+    s.palette = PAL_MIAMI
+    s.active_card = 2
+    s.card_flipped = 0
+    s.wireframe = 0
+    s.auto_orbit = 1
+
+    s.time_s = 0.0
+    s.outrun_scroll = 0.0
+    s.auto_yaw_offset = 0.0
+    s.speed = 1.0
+    s.lighting = 1.0
+    s.bpm = 108.0
+
+    s.audio_kick_in = 0.0
+    s.audio_level_in = 0.0
+    s.kick_smooth = 0.0
+    s.level_smooth = 0.0
+
+    s.shape_morph = spring_rest(1.0)
+    s.card_focus = spring_rest(2.0)
+    s.card_flip = spring_rest(0.0)
+    s.bank_angle = spring_rest(0.0)
+    s.scene_blend = spring_rest(1.0)
+    s.yaw = spring_rest(0.45)
+    s.pitch = spring_rest(0.28)
+    s.zoom = spring_rest(1.0)
+    s.hover_nx = spring_rest(0.0)
+    s.hover_ny = spring_rest(0.0)
+
+    s.staged_count = 0
+    s.vert_count = 0
+    s.extra_count = 0
+    s.wire_count = 0
+}
+
+@export("prism_set_scene")
+pub fn prism_set_scene(mut s: Engine3D, scene: u32) {
+    set_scene_in_place(mut s, scene)
+}
+
+pub fn set_scene_in_place(mut s: Engine3D, scene: u32) {
+    let next: u32 = if scene > SCENE_OUTRUN { SCENE_GEO } else { scene }
+    if s.scene == next { return }
+    s.scene = next
+    s.scene_blend = SpringVal { x: 0.0, v: 0.0, to: 1.0, pad: 0.0 }
+    s.bank_angle.to = 0.0
+    if next == SCENE_GEO {
+        s.pitch.to = 0.28
+        s.zoom.to = 1.0
+    } else if next == SCENE_CARDS {
+        s.pitch.to = 0.28
+        s.zoom.to = 1.0
+        s.card_focus.to = s.active_card.to_f32()
+    } else {
+        s.pitch.to = 0.12
+    }
+}
+
+@export("prism_set_shape")
+pub fn prism_set_shape(mut s: Engine3D, shape: u32) {
+    set_shape_in_place(mut s, shape)
+}
+
+pub fn set_shape_in_place(mut s: Engine3D, shape: u32) {
+    let next: u32 = if shape > SHAPE_HYPERCUBE { SHAPE_TORUS } else { shape }
+    if s.shape == next { return }
+    s.prev_shape = s.shape
+    s.shape = next
+    s.shape_morph = SpringVal { x: 0.0, v: 0.0, to: 1.0, pad: 0.0 }
+}
+
+@export("prism_set_palette")
+pub fn prism_set_palette(mut s: Engine3D, palette: u32) {
+    set_palette_in_place(mut s, palette)
+}
+
+pub fn set_palette_in_place(mut s: Engine3D, palette: u32) {
+    s.palette = if palette > PAL_ARCTIC { PAL_MIAMI } else { palette }
+}
+
+@export("prism_set_card")
+pub fn prism_set_card(mut s: Engine3D, card_idx: u32) {
+    set_card_in_place(mut s, card_idx)
+}
+
+pub fn set_card_in_place(mut s: Engine3D, card_idx: u32) {
+    let idx: u32 = if card_idx > 4 { 4 } else { card_idx }
+    if idx != s.active_card {
+        s.card_flipped = 0
+        s.card_flip.to = 0.0
+    }
+    s.active_card = idx
+    s.card_focus.to = idx.to_f32()
+}
+
+@export("prism_flip_card")
+pub fn prism_flip_card(mut s: Engine3D) {
+    flip_card_in_place(mut s)
+}
+
+pub fn flip_card_in_place(mut s: Engine3D) {
+    if s.card_flipped == 0 {
+        s.card_flipped = 1
+        s.card_flip.to = 1.0
+    } else {
+        s.card_flipped = 0
+        s.card_flip.to = 0.0
+    }
+}
+
+@export("prism_set_param")
+pub fn prism_set_param(mut s: Engine3D, param_id: u32, value: f32) {
+    set_param_in_place(mut s, param_id, value)
+}
+
+pub fn set_param_in_place(mut s: Engine3D, param_id: u32, value: f32) {
+    if !std.f32.is_finite(value) { return }
+    if param_id == P_YAW_TARGET {
+        s.yaw.to = clamp_f32(value, -1000.0, 1000.0)
+    } else if param_id == P_PITCH_TARGET {
+        s.pitch.to = clamp_f32(value, -1.25, 1.25)
+    } else if param_id == P_ZOOM_TARGET {
+        s.zoom.to = clamp_f32(value, 0.55, 1.85)
+    } else if param_id == P_SPEED {
+        s.speed = clamp_f32(value, 0.0, 2.5)
+    } else if param_id == P_LIGHTING {
+        s.lighting = clamp_f32(value, 0.2, 1.6)
+    } else if param_id == P_WIREFRAME {
+        s.wireframe = if value >= 0.5 { 1 } else { 0 }
+    } else if param_id == P_AUTO_ORBIT {
+        s.auto_orbit = if value >= 0.5 { 1 } else { 0 }
+    } else if param_id == P_MOUSE_NX {
+        s.hover_nx.to = clamp_f32(value, -1.0, 1.0)
+    } else if param_id == P_MOUSE_NY {
+        s.hover_ny.to = clamp_f32(value, -1.0, 1.0)
+    } else if param_id == P_BANK_TARGET {
+        s.bank_angle.to = clamp_f32(value, -1.0, 1.0)
+    } else if param_id == P_AUDIO_KICK {
+        s.audio_kick_in = clamp01(value)
+    } else if param_id == P_AUDIO_LEVEL {
+        s.audio_level_in = clamp01(value)
+    } else if param_id == P_BPM {
+        s.bpm = clamp_f32(value, 70.0, 150.0)
+    }
+}
+
+@export("prism_reset_view")
+pub fn prism_reset_view(mut s: Engine3D) {
+    reset_view_in_place(mut s)
+}
+
+pub fn reset_view_in_place(mut s: Engine3D) {
+    // Fold auto_yaw_offset modulo TAU into yaw.x so resetting springs smoothly with zero jump.
+    let eff: f32 = rem_euclid_f32(s.yaw.x + s.auto_yaw_offset - 0.45 + PI, TAU) - PI + 0.45
+    s.yaw.x = eff
+    s.auto_yaw_offset = 0.0
+    s.yaw.to = 0.45
+    s.pitch.to = if s.scene == SCENE_OUTRUN { 0.12 } else { 0.28 }
+    s.zoom.to = 1.0
+    s.bank_angle.to = 0.0
+    s.hover_nx.to = 0.0
+    s.hover_ny.to = 0.0
+    s.card_flipped = 0
+    s.card_flip.to = 0.0
+}
+
+@export("prism_step_and_render")
+pub fn prism_step_and_render(
+    mut s: Engine3D,
+    dt: f32,
+    vp_w: f32,
+    vp_h: f32,
+    mut tri_buf: [f32],
+    mut wire_buf: [f32],
+) -> u32 {
+    step_and_render_in_place(mut s, dt, vp_w, vp_h, mut tri_buf, mut wire_buf)
+}
+
+/// Emits a vertical atmospheric studio / synthwave backdrop into `tri_buf`.
+priv fn emit_backdrop(
+    mut tri_buf: [f32],
+    mut tri_count: u32,
+    max_tris: u32,
+    s: Engine3D,
+    pal: PaletteColors,
+    w: f32,
+    h: f32,
+) {
+    if s.scene == SCENE_OUTRUN {
+        let pitch_rad: f32 = clamp_f32((s.pitch.x - 0.12) * 0.30 - s.hover_ny.x * 0.12, -0.35, 0.35)
+        let hy: f32 = clamp_f32(h * (0.44 + pitch_rad * 0.38), h * 0.22, h * 0.72)
+        let mid_y: f32 = hy * 0.56
+        let c_top: Color4 = pal.bg_top
+        let c_mid: Color4 = col_lerp(pal.bg_top, pal.bg_bot, 0.74)
+        let c_hor: Color4 = col_lerp(pal.primary, pal.accent, 0.42 + 0.14 * s.kick_smooth)
+        let c_bot: Color4 = col_rgb(pal.bg_top.r * 0.60, pal.bg_top.g * 0.50, pal.bg_top.b * 0.72, 1.0)
+
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, 0.0, w, 0.0, w, mid_y, c_top, c_top, c_mid)
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, 0.0, w, mid_y, 0.0, mid_y, c_top, c_mid, c_mid)
+
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, mid_y, w, mid_y, w, hy, c_mid, c_mid, c_hor)
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, mid_y, w, hy, 0.0, hy, c_mid, c_hor, c_hor)
+
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, hy, w, hy, w, h, c_hor, c_hor, c_bot)
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, hy, w, h, 0.0, h, c_hor, c_bot, c_bot)
+    } else {
+        let mid_y: f32 = h * 0.56
+        let c_top: Color4 = pal.bg_top
+        let c_mid: Color4 = col_lerp(pal.bg_bot, pal.primary, 0.12 + 0.08 * s.kick_smooth)
+        let c_bot: Color4 = col_rgb(pal.bg_top.r * 0.88, pal.bg_top.g * 0.88, pal.bg_top.b * 0.94, 1.0)
+
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, 0.0, w, 0.0, w, mid_y, c_top, c_top, c_mid)
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, 0.0, w, mid_y, 0.0, mid_y, c_top, c_mid, c_mid)
+
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, mid_y, w, mid_y, w, h, c_mid, c_mid, c_bot)
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, 0.0, mid_y, w, h, 0.0, h, c_mid, c_bot, c_bot)
+    }
+}
+
+/// Core Zero-GC step & render pipeline (called by both Wasm export and native tests).
+pub fn step_and_render_in_place(
+    mut s: Engine3D,
+    dt: f32,
+    vp_w: f32,
+    vp_h: f32,
+    mut tri_buf: [f32],
+    mut wire_buf: [f32],
+) -> u32 {
+    let step: f32 = clamp_f32(dt, 0.001, 0.05)
+    let w: f32 = max_f32(64.0, if std.f32.is_finite(vp_w) { vp_w } else { 640.0 })
+    let h: f32 = max_f32(64.0, if std.f32.is_finite(vp_h) { vp_h } else { 360.0 })
+
+    // Advance simulation clock, BPM-synced Outrun highway scroll, and auto-orbit
+    s.time_s += step * s.speed
+    let bpm_scale: f32 = clamp_f32(s.bpm, 70.0, 150.0) / 108.0
+    s.outrun_scroll += step * 8.2 * s.speed * bpm_scale
+    if s.auto_orbit != 0 && s.scene == SCENE_GEO {
+        s.auto_yaw_offset += step * 0.42 * s.speed
+        if s.auto_yaw_offset > TAU * 64.0 {
+            s.auto_yaw_offset -= TAU * 64.0
+        }
+    }
+
+    // Musical audio envelope smoothing (snappy attack, silky decay, zero jitter)
+    let atk: f32 = 1.0 - exp_f32(-step * 28.0)
+    let rel: f32 = 1.0 - exp_f32(-step * 8.5)
+    let kick_k: f32 = if s.audio_kick_in > s.kick_smooth { atk } else { rel }
+    let lvl_k: f32 = if s.audio_level_in > s.level_smooth { atk } else { rel }
+    s.kick_smooth = clamp01(s.kick_smooth + (s.audio_kick_in - s.kick_smooth) * kick_k)
+    s.level_smooth = clamp01(s.level_smooth + (s.audio_level_in - s.level_smooth) * lvl_k)
+
+    // Advance analytical springs
+    step_spring(mut s.shape_morph, 0.55, 0.14, step)
+    step_spring(mut s.card_focus, 0.42, 0.12, step)
+    step_spring(mut s.card_flip, 0.50, 0.10, step)
+    step_spring(mut s.bank_angle, 0.42, 0.08, step)
+    step_spring(mut s.scene_blend, 0.40, 0.0, step)
+    step_spring(mut s.yaw, 0.34, 0.0, step)
+    step_spring(mut s.pitch, 0.34, 0.0, step)
+    step_spring(mut s.zoom, 0.34, 0.0, step)
+    step_spring(mut s.hover_nx, 0.24, 0.0, step)
+    step_spring(mut s.hover_ny, 0.24, 0.0, step)
+
+    // Reset per-frame counters
+    s.staged_count = 0
+    s.vert_count = 0
+    s.extra_count = 0
+    s.wire_count = 0
+
+    let buf_max_tris: u64 = tri_buf.len() / FLOATS_PER_TRI
+    let max_tris: u32 = (if buf_max_tris > 65535 { 65535 } else { buf_max_tris }).to_u32()
+
+    let buf_max_wires: u64 = wire_buf.len() / FLOATS_PER_WIRE
+    let wire_cap_u64: u64 = if buf_max_wires < MAX_WIRES { buf_max_wires } else { MAX_WIRES }
+    let max_wires: u32 = wire_cap_u64.to_u32()
+
+    let tri_count: u32 = 0
+    let pal: PaletteColors = palette_colors(s.palette)
+
+    // 1. Atmospheric backdrop first
+    emit_backdrop(mut tri_buf, mut tri_count, max_tris, s, pal, w, h)
+
+    // 2. Build active 3D scene
+    if s.scene == SCENE_GEO {
+        build_scene_geo(mut s, mut wire_buf, max_wires, pal, w, h)
+    } else if s.scene == SCENE_CARDS {
+        build_scene_cards(mut s, mut wire_buf, max_wires, pal, w, h)
+    } else {
+        build_scene_outrun(mut s, mut tri_buf, mut tri_count, max_tris, mut wire_buf, max_wires, pal, w, h)
+    }
+
+    // 3. Back-to-front painter's sort over compact 8-byte keys (zero heap allocations)
+    sort_depth_keys(mut s)
+
+    // 4. Gather sorted triangles into contiguous packed output buffer
+    let n: u64 = s.staged_count.to_u64()
+    for i in 0..n {
+        if tri_count >= max_tris { break }
+        let base: u64 = tri_count.to_u64() * FLOATS_PER_TRI
+        if base + FLOATS_PER_TRI > tri_buf.len() { break }
+        let src_base: u64 = s.sort_keys[i].idx.to_u64() * FLOATS_PER_TRI
+        for k in 0..FLOATS_PER_TRI {
+            tri_buf[base + k] = s.staged_tris[src_base + k]
+        }
+        tri_count += 1
+    }
+
+    (tri_count & 0xFFFF) | ((s.wire_count & 0xFFFF) << 16)
+}

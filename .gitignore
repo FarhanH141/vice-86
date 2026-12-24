@@ -1,4 +1,6 @@
 dsp/.blood/
+wasm3d/.blood/
 .vercel/
 .DS_Store
 node_modules/
+.vercel

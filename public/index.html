@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>VICE-86 — 141 Labs | Zero-GC Blood Wasm Synthwave Hardware Synth</title>
-  <meta name="description" content="VICE-86 by 141 Labs — A 1986 Miami Synthwave polyphonic analog hardware synthesizer & LinnDrum workstation powered by Zero-GC Blood WebAssembly." />
+  <title>VICE-86 — 141 Labs | Dual Zero-GC Blood Wasm Synth &amp; 3D Stage</title>
+  <meta name="description" content="VICE-86 by 141 Labs — A 1986 Miami Synthwave polyphonic analog hardware synthesizer, LinnDrum workstation &amp; real-time 3D visualizer powered by Zero-GC Blood WebAssembly." />
   <meta name="theme-color" content="#070412" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd166'/%3E%3Cstop offset='0.5' stop-color='%23ff2e93'/%3E%3Cstop offset='1' stop-color='%2300f0ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%230b0618'/%3E%3Ccircle cx='32' cy='32' r='20' fill='url(%23g)'/%3E%3Crect x='10' y='36' width='44' height='3' fill='%230b0618'/%3E%3Crect x='10' y='43' width='44' height='4' fill='%230b0618'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@600;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
@@ -34,7 +35,7 @@
             <h1 class="wordmark" data-text="VICE-86">VICE-86</h1>
             <span class="model-tag">MODEL 86-L</span>
           </div>
-          <p class="subtitle">POLYPHONIC ANALOG SYNTHESIZER // ZERO-GC BLOOD WASM</p>
+          <p class="subtitle">POLYPHONIC ANALOG SYNTHESIZER + 3D STAGE // ZERO-GC BLOOD WASM</p>
         </div>
 
         <div class="header-right">
@@ -58,11 +59,42 @@
         </div>
       </header>
 
-      <!-- TOP VISUAL STAGE: CRT OSCILLOSCOPE + VICE CITY OUTRUN HORIZON -->
-      <section class="visual-stage" aria-label="Oscilloscope and Telemetry">
+      <!-- TOP VISUAL STAGE: CRT MONITOR (SCOPE + PRISM-3D BLOOD WASM) -->
+      <section class="visual-stage" aria-label="Visual Stage and Telemetry">
         <div class="crt-bezel">
-          <div class="crt-screen">
+          <!-- Monitor Top Bezel Mode Bar -->
+          <div class="crt-mode-bar">
+            <div class="mode-bar-left">
+              <span class="bezel-label">VISUAL STAGE</span>
+              <div class="stage-mode-group" role="group" aria-label="Visual Stage Mode">
+                <button class="stage-mode-btn" type="button" data-stage-mode="scope" aria-pressed="false" title="CRT Dual-Trace Oscilloscope &amp; Horizon (Shift+1)">
+                  <span class="mode-led"></span>SCOPE
+                </button>
+                <button class="stage-mode-btn active" type="button" data-stage-mode="geo" aria-pressed="true" title="Blood Wasm 3D Morphing Geometry (Shift+2)">
+                  <span class="mode-led"></span>3D GEO
+                </button>
+                <button class="stage-mode-btn" type="button" data-stage-mode="cards" aria-pressed="false" title="Blood Wasm 3D Spatial Preset Cards (Shift+3)">
+                  <span class="mode-led"></span>3D CARDS
+                </button>
+                <button class="stage-mode-btn" type="button" data-stage-mode="outrun" aria-pressed="false" title="Blood Wasm 3D Outrun Canyon Flight (Shift+4)">
+                  <span class="mode-led"></span>3D OUTRUN
+                </button>
+              </div>
+            </div>
+
+            <div class="mode-bar-right">
+              <span class="stage-kbd-hint" aria-hidden="true"><kbd>SHIFT</kbd>+<kbd>1–4</kbd></span>
+              <button id="stageExpandBtn" class="stage-expand-btn" type="button" aria-pressed="false" title="Expand Visual Stage Height">
+                <span id="stageExpandIcon">⤢</span>
+                <span id="stageExpandText">EXPAND 3D</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="crt-screen mode-3d" id="crtScreen">
             <canvas id="scopeCanvas" width="1120" height="210"></canvas>
+            <canvas id="gl3dCanvas" width="1120" height="292"></canvas>
+            <canvas id="wire3dCanvas" width="1120" height="292"></canvas>
             <div class="crt-scanlines" aria-hidden="true"></div>
             <div class="crt-vignette" aria-hidden="true"></div>
 
@@ -72,15 +104,55 @@
               <span class="hud-preset-name" id="hudPresetName">OCEAN DRIVE</span>
             </div>
             <div class="crt-hud crt-hud-tr">
-              <span class="trace-tag trace-l">CH-L</span>
-              <span class="trace-tag trace-r">CH-R</span>
+              <span class="trace-tag trace-l" id="hudTraceL">CH-L</span>
+              <span class="trace-tag trace-r" id="hudTraceR">CH-R</span>
+              <span class="trace-tag trace-3d" id="hud3dTag">PRISM 3D</span>
               <span class="hud-note" id="hudNote">READY</span>
             </div>
             <div class="crt-hud crt-hud-bl">
-              <span>LEONIDA HORIZON SCOPE</span>
+              <span id="hudModeLabel">PRISM-3D // MORPHING GEOMETRY • DRAG TO ORBIT</span>
             </div>
             <div class="crt-hud crt-hud-br">
               <span id="hudGrooveState">GROOVE IDLE</span>
+            </div>
+
+            <!-- Contextual Floating 3D Control Strip (Bottom Bezel, visible in 3D modes) -->
+            <div class="stage-3d-controls" id="stage3dControls" role="toolbar" aria-label="3D Stage Controls">
+              <div class="ctrl-3d-context">
+                <!-- 3D GEO Shapes -->
+                <div class="ctrl-group" id="ctrl3dGeo" role="group" aria-label="3D Geometry Shape">
+                  <button class="ctrl-pill active" type="button" data-shape="0">TORUS</button>
+                  <button class="ctrl-pill" type="button" data-shape="1">CRYSTAL</button>
+                  <button class="ctrl-pill" type="button" data-shape="2">SPHERE</button>
+                  <button class="ctrl-pill" type="button" data-shape="3">4D CUBE</button>
+                </div>
+
+                <!-- 3D CARDS Carousel (Synced with Presets 01..05) -->
+                <div class="ctrl-group hidden" id="ctrl3dCards" role="group" aria-label="3D Spatial Preset Cards">
+                  <button class="ctrl-pill" type="button" id="cardPrevBtn" title="Previous Preset Card">◀ PREV</button>
+                  <span class="card-pill-label" id="cardActiveLabel">01 OCEAN DRIVE</span>
+                  <button class="ctrl-pill" type="button" id="cardNextBtn" title="Next Preset Card">NEXT ▶</button>
+                  <button class="ctrl-pill accent-gold" type="button" id="cardFlipBtn" aria-pressed="false" title="Flip Card 180°">FLIP 180°</button>
+                </div>
+
+                <!-- 3D OUTRUN Flight Controls -->
+                <div class="ctrl-group hidden" id="ctrl3dOutrun" role="group" aria-label="Outrun Flight Speed">
+                  <button class="ctrl-pill active" type="button" id="outrunCruiseBtn" aria-pressed="true">CRUISE</button>
+                  <button class="ctrl-pill accent-magenta" type="button" id="outrunTurboBtn" aria-pressed="false">TURBO</button>
+                  <span class="ctrl-hint">DRAG TO BANK</span>
+                </div>
+              </div>
+
+              <div class="ctrl-3d-shared">
+                <button class="ctrl-pill led-pill active" type="button" id="wireToggleBtn" aria-pressed="true" title="Toggle Neon Wireframe Overlay">
+                  <span class="ctrl-led"></span>WIRE
+                </button>
+                <button class="ctrl-pill palette-pill" type="button" id="paletteCycleBtn" title="Cycle 3D Color Palette">
+                  <span class="palette-swatch swatch-0" id="paletteSwatch"></span>
+                  <span id="paletteName">MIAMI</span>
+                </button>
+                <button class="ctrl-pill" type="button" id="resetViewBtn" title="Reset 3D Camera (Double-click stage)">RESET</button>
+              </div>
             </div>
           </div>
         </div>
@@ -89,22 +161,27 @@
         <div class="vfd-strip" role="status" aria-live="off">
           <div class="vfd-cell vfd-engine">
             <span class="vfd-label">ENGINE</span>
-            <span class="vfd-value cyan"><span class="vfd-pulse"></span>BLOOD WASM</span>
+            <span class="vfd-value cyan"><span class="vfd-pulse"></span>BLOOD ×2</span>
           </div>
           <div class="vfd-divider" aria-hidden="true"></div>
           <div class="vfd-cell">
-            <span class="vfd-label">GC PAUSES</span>
-            <span class="vfd-value emerald">0</span>
+            <span class="vfd-label">GC</span>
+            <span class="vfd-value emerald">0 PAUSE</span>
           </div>
           <div class="vfd-divider" aria-hidden="true"></div>
           <div class="vfd-cell">
             <span class="vfd-label">WASM</span>
-            <span class="vfd-value gold" id="telWasm">-- KB</span>
+            <span class="vfd-value gold" id="telWasm">AUDIO -- • 3D --</span>
           </div>
           <div class="vfd-divider" aria-hidden="true"></div>
           <div class="vfd-cell">
-            <span class="vfd-label">BLOCK DSP</span>
+            <span class="vfd-label">DSP</span>
             <span class="vfd-value cyan" id="telDsp">-- µs</span>
+          </div>
+          <div class="vfd-divider" aria-hidden="true"></div>
+          <div class="vfd-cell">
+            <span class="vfd-label">3D</span>
+            <span class="vfd-value magenta" id="tel3d">--T • --µs</span>
           </div>
           <div class="vfd-divider" aria-hidden="true"></div>
           <div class="vfd-cell vfd-voices">
@@ -124,7 +201,7 @@
           </div>
           <div class="vfd-divider" aria-hidden="true"></div>
           <div class="vfd-cell vfd-vu">
-            <span class="vfd-label">OUTPUT</span>
+            <span class="vfd-label">OUT</span>
             <div class="vu-meters" aria-hidden="true">
               <div class="vu-bar"><span class="vu-ch">L</span><div class="vu-track"><div class="vu-fill" id="vuL"></div></div></div>
               <div class="vu-bar"><span class="vu-ch">R</span><div class="vu-track"><div class="vu-fill" id="vuR"></div></div></div>
@@ -368,7 +445,7 @@
       <!-- HARDWARE FOOTER -->
       <footer class="synth-footer">
         <span class="footer-credit">Crafted by <strong>141 Labs</strong> • Powered by Zero-GC <strong>Blood WebAssembly</strong></span>
-        <span class="footer-spec">POLYPHONY: 8 VOICES • 24dB LADDER • BBD CHORUS • ZERO HEAP ALLOCS</span>
+        <span class="footer-spec">8-VOICE LADDER SYNTH • WEBGL2 + PRISM-3D WASM • ZERO HEAP ALLOCS</span>
       </footer>
     </div>
 

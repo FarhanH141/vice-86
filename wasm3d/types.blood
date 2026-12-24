@@ -1,0 +1,218 @@
+namespace prism3d_wasm
+
+// ============================================================================
+// PRISM-3D Zero-GC Wasm Engine Types, Buffers & Curated sRGB Palettes
+// ============================================================================
+
+pub const SCENE_GEO: u32 = 0
+pub const SCENE_CARDS: u32 = 1
+pub const SCENE_OUTRUN: u32 = 2
+
+pub const SHAPE_TORUS: u32 = 0
+pub const SHAPE_ICOSA: u32 = 1
+pub const SHAPE_SPHERE: u32 = 2
+pub const SHAPE_HYPERCUBE: u32 = 3
+
+pub const PAL_MIAMI: u32 = 0
+pub const PAL_CYBER: u32 = 1
+pub const PAL_SOLAR: u32 = 2
+pub const PAL_ARCTIC: u32 = 3
+
+pub const P_YAW_TARGET: u32 = 0
+pub const P_PITCH_TARGET: u32 = 1
+pub const P_ZOOM_TARGET: u32 = 2
+pub const P_SPEED: u32 = 3
+pub const P_LIGHTING: u32 = 4
+pub const P_WIREFRAME: u32 = 5
+pub const P_AUTO_ORBIT: u32 = 6
+pub const P_MOUSE_NX: u32 = 7
+pub const P_MOUSE_NY: u32 = 8
+pub const P_BANK_TARGET: u32 = 9
+pub const P_AUDIO_KICK: u32 = 10
+pub const P_AUDIO_LEVEL: u32 = 11
+pub const P_BPM: u32 = 12
+
+pub const MAX_STAGED_TRIS: u64 = 1600
+pub const MAX_WIRES: u64 = 768
+pub const MAX_VERTS: u64 = 600
+pub const MAX_EXTRA_PTS: u64 = 32
+
+pub const FLOATS_PER_TRI: u64 = 18
+pub const FLOATS_PER_WIRE: u64 = 10
+
+@repr(C) @derive(Copy)
+pub struct Color4 {
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub a: f32
+}
+
+@repr(C)
+pub struct PaletteColors {
+    pub bg_top: Color4
+    pub bg_bot: Color4
+    pub primary: Color4
+    pub secondary: Color4
+    pub accent: Color4
+    pub highlight: Color4
+    pub wire: Color4
+}
+
+@repr(C) @derive(Copy)
+pub struct Vec3 {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+@repr(C) @derive(Copy)
+pub struct Vec4 {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub w: f32
+}
+
+@repr(C) @derive(Copy)
+pub struct ProjPt {
+    pub sx: f32
+    pub sy: f32
+    pub z: f32
+    pub vis: u32
+}
+
+/// Compact 8-byte painter's sort key (sorts in L1 cache with zero allocations).
+@repr(C) @derive(Copy)
+pub struct SortKey {
+    pub depth: f32
+    pub idx: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Vert3D {
+    pub pos: Vec3
+    pub nrm: Vec3
+    pub sx: f32
+    pub sy: f32
+    pub z: f32
+    pub col: Color4
+    pub u: f32
+    pub v: f32
+    pub vis: u32
+}
+
+/// Analytical critically-damped / bouncy spring state.
+@repr(C) @derive(Copy)
+pub struct SpringVal {
+    pub x: f32
+    pub v: f32
+    pub to: f32
+    pub pad: f32
+}
+
+/// Single flat C-ABI state struct: fixed arrays only, ZERO heap allocations at runtime.
+@repr(C)
+pub struct Engine3D {
+    pub scene: u32
+    pub shape: u32
+    pub prev_shape: u32
+    pub palette: u32
+    pub active_card: u32
+    pub card_flipped: u32
+    pub wireframe: u32
+    pub auto_orbit: u32
+
+    pub time_s: f32
+    pub outrun_scroll: f32
+    pub auto_yaw_offset: f32
+    pub speed: f32
+    pub lighting: f32
+    pub bpm: f32
+
+    pub audio_kick_in: f32
+    pub audio_level_in: f32
+    pub kick_smooth: f32
+    pub level_smooth: f32
+
+    pub shape_morph: SpringVal
+    pub card_focus: SpringVal
+    pub card_flip: SpringVal
+    pub bank_angle: SpringVal
+    pub scene_blend: SpringVal
+    pub yaw: SpringVal
+    pub pitch: SpringVal
+    pub zoom: SpringVal
+    pub hover_nx: SpringVal
+    pub hover_ny: SpringVal
+
+    // Per-frame scratch counters (reset to 0 every frame)
+    pub staged_count: u32
+    pub vert_count: u32
+    pub extra_count: u32
+    pub wire_count: u32
+
+    // Fixed scratch buffers inside Engine3D (zero runtime heap allocations)
+    pub staged_tris: [f32; 28800]
+    pub sort_keys: [SortKey; 1600]
+    pub verts: [Vert3D; 600]
+    pub extra_pts: [Vec3; 32]
+}
+
+pub fn spring_rest(val: f32) -> SpringVal {
+    SpringVal { x: val, v: 0.0, to: val, pad: 0.0 }
+}
+
+pub fn col_hex(rgb: u32, a: f32) -> Color4 {
+    let inv: f32 = 1.0 / 255.0
+    let r: f32 = ((rgb >> 16) & 0xFF).to_f32() * inv
+    let g: f32 = ((rgb >> 8) & 0xFF).to_f32() * inv
+    let b: f32 = (rgb & 0xFF).to_f32() * inv
+    Color4 { r, g, b, a: clamp01(a) }
+}
+
+/// Curated sRGB palettes for PRISM-3D WebGL2 scenes.
+pub fn palette_colors(p: u32) -> PaletteColors {
+    if p == PAL_CYBER {
+        PaletteColors {
+            bg_top: col_hex(0x040a16u32, 1.0)
+            bg_bot: col_hex(0x09243au32, 1.0)
+            primary: col_hex(0x00d9ffu32, 1.0)
+            secondary: col_hex(0x526bffu32, 1.0)
+            accent: col_hex(0x29ffb8u32, 1.0)
+            highlight: col_hex(0xeafcffu32, 1.0)
+            wire: col_hex(0x45ebffu32, 0.82)
+        }
+    } else if p == PAL_SOLAR {
+        PaletteColors {
+            bg_top: col_hex(0x120906u32, 1.0)
+            bg_bot: col_hex(0x311408u32, 1.0)
+            primary: col_hex(0xffb52au32, 1.0)
+            secondary: col_hex(0xff3b47u32, 1.0)
+            accent: col_hex(0xff771fu32, 1.0)
+            highlight: col_hex(0xfff7deu32, 1.0)
+            wire: col_hex(0xffd166u32, 0.82)
+        }
+    } else if p == PAL_ARCTIC {
+        PaletteColors {
+            bg_top: col_hex(0x07111fu32, 1.0)
+            bg_bot: col_hex(0x132e4au32, 1.0)
+            primary: col_hex(0x70c4ffu32, 1.0)
+            secondary: col_hex(0xb296ffu32, 1.0)
+            accent: col_hex(0x5affdfu32, 1.0)
+            highlight: col_hex(0xf4fcffu32, 1.0)
+            wire: col_hex(0xbdeeffu32, 0.82)
+        }
+    } else {
+        // Default: MiamiNeon (1986 Vice City)
+        PaletteColors {
+            bg_top: col_hex(0x0b0720u32, 1.0)
+            bg_bot: col_hex(0x280c3fu32, 1.0)
+            primary: col_hex(0xff2a8au32, 1.0)
+            secondary: col_hex(0x00e5ffu32, 1.0)
+            accent: col_hex(0xff7e33u32, 1.0)
+            highlight: col_hex(0xfff2fau32, 1.0)
+            wire: col_hex(0x4ef2ffu32, 0.82)
+        }
+    }
+}

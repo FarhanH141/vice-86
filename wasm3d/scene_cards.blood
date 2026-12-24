@@ -1,0 +1,479 @@
+namespace prism3d_wasm
+
+// ============================================================================
+// Scene 1 — 3D Spatial Cards & Kinetic UI Showcase (5 Holographic Cards)
+// Audio-reactive: kick pulses active card holographic sheen & 3D emblem hover!
+// ============================================================================
+
+priv const CARD_NX: u64 = 4
+priv const CARD_NY: u64 = 6
+
+priv fn card_to_view(
+    local: Vec3,
+    scale: f32,
+    card_yaw: f32,
+    card_pitch: f32,
+    card_roll: f32,
+    center: Vec3,
+    cam_yaw: f32,
+    cam_pitch: f32,
+) -> Vec3 {
+    let sp: Vec3 = v3_scale(local, scale)
+    let r1: Vec3 = rot_z(rot_x(rot_y(sp, card_yaw), card_pitch), card_roll)
+    let world: Vec3 = v3_add(r1, center)
+    let pivot: Vec3 = v3(0.0, 0.0, 4.15)
+    let rel: Vec3 = v3_sub(world, pivot)
+    v3_add(rot_orbit(rel, cam_yaw, cam_pitch), pivot)
+}
+
+priv fn card_dir_to_view(
+    local_dir: Vec3,
+    card_yaw: f32,
+    card_pitch: f32,
+    card_roll: f32,
+    cam_yaw: f32,
+    cam_pitch: f32,
+) -> Vec3 {
+    let r1: Vec3 = rot_z(rot_x(rot_y(local_dir, card_yaw), card_pitch), card_roll)
+    v3_norm(rot_orbit(r1, cam_yaw, cam_pitch))
+}
+
+priv fn emit_emblem_tri(
+    mut s: Engine3D,
+    a: Vec3,
+    b: Vec3,
+    c: Vec3,
+    col_base: Color4,
+    pal: PaletteColors,
+    lighting: f32,
+    blend: f32,
+    cx: f32,
+    cy: f32,
+    focal: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let pa: ProjPt = project_pt(a, cx, cy, focal)
+    let pb: ProjPt = project_pt(b, cx, cy, focal)
+    let pc: ProjPt = project_pt(c, cx, cy, focal)
+    if pa.vis == 0 || pb.vis == 0 || pc.vis == 0 { return }
+    if !tri_in_viewport(pa.sx, pa.sy, pb.sx, pb.sy, pc.sx, pc.sy, vp_w, vp_h) { return }
+
+    let ctr: Vec3 = v3_scale(v3_add(a, v3_add(b, c)), 0.33333334)
+    let fn_raw: Vec3 = v3_norm(v3_cross(v3_sub(b, a), v3_sub(c, a)))
+    let to_cam: Vec3 = v3_norm(v3_neg(ctr))
+    let fn_v: Vec3 = if v3_dot(fn_raw, to_cam) < 0.0 { v3_neg(fn_raw) } else { fn_raw }
+
+    let ca: Color4 = shade_studio(col_base, pal.secondary, pal.highlight, pal.highlight, fn_v, a, lighting, 1.1, 0.85, 0.96)
+    let cb: Color4 = shade_studio(col_lerp(col_base, pal.highlight, 0.18), pal.accent, pal.highlight, pal.highlight, fn_v, b, lighting, 1.1, 0.85, 0.96)
+    let cc: Color4 = shade_studio(col_lerp(col_base, pal.secondary, 0.22), pal.primary, pal.highlight, pal.highlight, fn_v, c, lighting, 1.1, 0.85, 0.96)
+
+    stage_tri(mut s, pa.sx, pa.sy, pb.sx, pb.sy, pc.sx, pc.sy, ca, cb, cc, blend, (pa.z + pb.z + pc.z) * 0.33333334 - 0.04)
+}
+
+/// Emits a unique floating 3D geometric badge hovering in front of each spatial card.
+priv fn emit_card_emblem(
+    mut s: Engine3D,
+    card_idx: u64,
+    pal: PaletteColors,
+    emblem_col: Color4,
+    t: f32,
+    scale: f32,
+    card_yaw: f32,
+    card_pitch: f32,
+    card_roll: f32,
+    center: Vec3,
+    cam_yaw: f32,
+    cam_pitch: f32,
+    lighting: f32,
+    kick_pulse: f32,
+    blend: f32,
+    side_sign: f32,
+    cx: f32,
+    cy: f32,
+    focal: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let spin: f32 = t * 1.15 + card_idx.to_f32() * 1.3
+    let tilt: f32 = 0.38 * sin_f32(t * 0.85 + card_idx.to_f32())
+    let hover_z: f32 = -0.22 - 0.08 * kick_pulse
+    let anchor: Vec3 = v3(0.0, 0.18 + 0.05 * kick_pulse, hover_z * side_sign)
+    let r: f32 = 0.30 * (1.0 + 0.14 * kick_pulse)
+
+    if card_idx == 0 {
+        // Crystal Octahedron
+        let top: Vec3 = v3_add(anchor, rot_x(rot_y(v3(0.0, r * 1.25, 0.0), spin), tilt))
+        let bot: Vec3 = v3_add(anchor, rot_x(rot_y(v3(0.0, -r * 1.25, 0.0), spin), tilt))
+        let p_top: Vec3 = card_to_view(top, scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let p_bot: Vec3 = card_to_view(bot, scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        for k in 0..4u64 {
+            let a0: f32 = (k.to_f32() / 4.0) * TAU
+            let a1: f32 = ((k + 1).to_f32() / 4.0) * TAU
+            let sc0: (f32, f32) = sin_cos_f32(a0)
+            let sc1: (f32, f32) = sin_cos_f32(a1)
+            let q0: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc0.1 * r, 0.0, sc0.0 * r), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let q1: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc1.1 * r, 0.0, sc1.0 * r), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            emit_emblem_tri(mut s, p_top, q0, q1, emblem_col, pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+            emit_emblem_tri(mut s, p_bot, q1, q0, col_lerp(emblem_col, pal.secondary, 0.35), pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+        }
+    } else if card_idx == 1 {
+        // Neon Holo Ring
+        let segs: u64 = 10
+        let r_out: f32 = r * 1.15
+        let r_in: f32 = r * 0.65
+        for k in 0..segs {
+            let a0: f32 = (k.to_f32() / segs.to_f32()) * TAU
+            let a1: f32 = ((k + 1).to_f32() / segs.to_f32()) * TAU
+            let sc0: (f32, f32) = sin_cos_f32(a0)
+            let sc1: (f32, f32) = sin_cos_f32(a1)
+            let o0: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc0.1 * r_out, sc0.0 * r_out, 0.04 * sc0.0), spin), 0.45 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let o1: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc1.1 * r_out, sc1.0 * r_out, 0.04 * sc1.0), spin), 0.45 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let i0: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc0.1 * r_in, sc0.0 * r_in, -0.04 * sc0.0), spin), 0.45 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let i1: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc1.1 * r_in, sc1.0 * r_in, -0.04 * sc1.0), spin), 0.45 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            emit_emblem_tri(mut s, o0, o1, i1, emblem_col, pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+            emit_emblem_tri(mut s, o0, i1, i0, col_lerp(emblem_col, pal.accent, 0.35), pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+        }
+    } else if card_idx == 2 {
+        // 141 Prism Pyramid
+        let apex: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(0.0, r * 1.25, 0.0), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let base_c: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(0.0, -r * 0.72, 0.0), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        for k in 0..3u64 {
+            let a0: f32 = (k.to_f32() / 3.0) * TAU
+            let a1: f32 = ((k + 1).to_f32() / 3.0) * TAU
+            let sc0: (f32, f32) = sin_cos_f32(a0)
+            let sc1: (f32, f32) = sin_cos_f32(a1)
+            let b0: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc0.1 * r * 1.15, -r * 0.72, sc0.0 * r * 1.15), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let b1: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc1.1 * r * 1.15, -r * 0.72, sc1.0 * r * 1.15), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            emit_emblem_tri(mut s, apex, b0, b1, emblem_col, pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+            emit_emblem_tri(mut s, base_c, b1, b0, col_lerp(emblem_col, pal.primary, 0.4), pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+        }
+    } else if card_idx == 3 {
+        // Floating 3D Cube
+        let sc: f32 = r * 0.72
+        let face_n: [Vec3; 6] = [
+            v3(0.0, 0.0, 1.0), v3(0.0, 0.0, -1.0),
+            v3(1.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0),
+            v3(0.0, 1.0, 0.0), v3(0.0, -1.0, 0.0),
+        ]
+        let face_u: [Vec3; 6] = [
+            v3(1.0, 0.0, 0.0), v3(-1.0, 0.0, 0.0),
+            v3(0.0, 0.0, -1.0), v3(0.0, 0.0, 1.0),
+            v3(1.0, 0.0, 0.0), v3(1.0, 0.0, 0.0),
+        ]
+        let face_v: [Vec3; 6] = [
+            v3(0.0, 1.0, 0.0), v3(0.0, 1.0, 0.0),
+            v3(0.0, 1.0, 0.0), v3(0.0, 1.0, 0.0),
+            v3(0.0, 0.0, -1.0), v3(0.0, 0.0, 1.0),
+        ]
+        for f in 0..6u64 {
+            let fn_l: Vec3 = v3_scale(face_n[f], sc)
+            let fu: Vec3 = v3_scale(face_u[f], sc)
+            let fv: Vec3 = v3_scale(face_v[f], sc)
+            let q0: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3_sub(v3_sub(fn_l, fu), fv), spin), 0.42 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let q1: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3_sub(v3_add(fn_l, fu), fv), spin), 0.42 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let q2: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3_add(v3_add(fn_l, fu), fv), spin), 0.42 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let q3: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3_add(v3_sub(fn_l, fu), fv), spin), 0.42 + tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let fc: Color4 = if f % 2 == 0 { emblem_col } else { col_lerp(emblem_col, pal.accent, 0.4) }
+            emit_emblem_tri(mut s, q0, q1, q2, fc, pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+            emit_emblem_tri(mut s, q0, q2, q3, fc, pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+        }
+    } else {
+        // 5-Point Star Emblem
+        let tip_f: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(0.0, 0.0, r * 0.55), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let tip_b: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(0.0, 0.0, -r * 0.55), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let pts: u64 = 10
+        for k in 0..pts {
+            let a0: f32 = (k.to_f32() / pts.to_f32()) * TAU
+            let a1: f32 = ((k + 1).to_f32() / pts.to_f32()) * TAU
+            let r0: f32 = if k % 2 == 0 { r * 1.22 } else { r * 0.54 }
+            let r1: f32 = if (k + 1) % 2 == 0 { r * 1.22 } else { r * 0.54 }
+            let sc0: (f32, f32) = sin_cos_f32(a0)
+            let sc1: (f32, f32) = sin_cos_f32(a1)
+            let q0: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc0.1 * r0, sc0.0 * r0, 0.0), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            let q1: Vec3 = card_to_view(v3_add(anchor, rot_x(rot_y(v3(sc1.1 * r1, sc1.0 * r1, 0.0), spin), tilt)), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+            emit_emblem_tri(mut s, tip_f, q0, q1, emblem_col, pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+            emit_emblem_tri(mut s, tip_b, q1, q0, col_lerp(emblem_col, pal.primary, 0.35), pal, lighting, blend, cx, cy, focal, vp_w, vp_h)
+        }
+    }
+}
+
+/// Builds Scene 1 (5 Holographic 3D Spatial Cards) into `s.staged_tris` & `wire_buf`.
+pub fn build_scene_cards(
+    mut s: Engine3D,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    pal: PaletteColors,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let cx: f32 = vp_w * 0.5
+    let cy: f32 = vp_h * 0.50
+    let zoom: f32 = clamp_f32(s.zoom.x, 0.55, 1.85)
+    let focal: f32 = min_f32(vp_w, vp_h) * 0.92 * zoom
+    let t: f32 = s.time_s
+    let lighting: f32 = clamp_f32(s.lighting, 0.2, 1.6)
+    let blend: f32 = clamp01(s.scene_blend.x)
+    let kick: f32 = s.kick_smooth
+    let level: f32 = s.level_smooth
+
+    let focus: f32 = clamp_f32(s.card_focus.x, 0.0, 4.0)
+    let flip: f32 = smoothstep_f32(0.0, 1.0, clamp01(s.card_flip.x))
+    let cam_yaw: f32 = (s.yaw.x - 0.45) * 0.32
+    let cam_pitch: f32 = clamp_f32((s.pitch.x - 0.28) * 0.24, -0.45, 0.45)
+
+    // Curved stage floor arc underneath the spatial carousel
+    let arc_segs: u64 = 28
+    let arc_col: Color4 = col_alpha(pal.wire, (0.30 + 0.18 * kick) * blend)
+    let pivot: Vec3 = v3(0.0, 0.0, 4.15)
+    for k in 0..arc_segs {
+        let u0: f32 = -1.0 + 2.0 * (k.to_f32() / arc_segs.to_f32())
+        let u1: f32 = -1.0 + 2.0 * ((k + 1).to_f32() / arc_segs.to_f32())
+        let x0: f32 = u0 * 5.2
+        let x1: f32 = u1 * 5.2
+        let z0: f32 = 3.6 + u0 * u0 * 2.1
+        let z1: f32 = 3.6 + u1 * u1 * 2.1
+        let w0: Vec3 = v3_add(rot_orbit(v3_sub(v3(x0, -1.62, z0), pivot), cam_yaw, cam_pitch), pivot)
+        let w1: Vec3 = v3_add(rot_orbit(v3_sub(v3(x1, -1.62, z1), pivot), cam_yaw, cam_pitch), pivot)
+        push_wire_3d(mut s, mut wire_buf, max_wires, w0, w1, cx, cy, focal, arc_col, 1.1, 0.35 + 0.30 * kick, vp_w, vp_h)
+    }
+
+    let hw: f32 = 0.74
+    let hh: f32 = 1.04
+    let stride: u64 = CARD_NX + 1
+
+    for i in 0..5u64 {
+        let rel: f32 = i.to_f32() - focus
+        let abs_rel: f32 = abs_f32(rel)
+        let focus_w: f32 = clamp01(1.0 - abs_rel)
+        let card_kick: f32 = kick * focus_w
+
+        let bob: f32 = 0.045 * sin_f32(t * 1.55 + i.to_f32() * 1.15) + 0.035 * card_kick
+        let center: Vec3 = v3(
+            rel * 1.88,
+            0.08 * focus_w - abs_rel * 0.13 + bob,
+            4.18 + rel * rel * 0.62 - focus_w * 0.48 - 0.06 * card_kick,
+        )
+        let scale: f32 = 0.86 + 0.17 * focus_w + 0.03 * card_kick
+
+        let card_yaw: f32 = -rel * 0.34 + s.hover_nx.x * (0.12 + 0.24 * focus_w) + flip * PI * focus_w
+        let card_pitch: f32 = -s.hover_ny.x * (0.09 + 0.16 * focus_w) + 0.03 * sin_f32(t * 1.1 + i.to_f32())
+        let card_roll: f32 = -rel * 0.035
+
+        let grad_a: Color4 = if i == 0 {
+            pal.primary
+        } else if i == 1 {
+            pal.secondary
+        } else if i == 2 {
+            col_lerp(pal.primary, pal.accent, 0.55)
+        } else if i == 3 {
+            col_lerp(pal.secondary, pal.primary, 0.45)
+        } else {
+            pal.accent
+        }
+        let grad_b: Color4 = if i == 0 {
+            pal.accent
+        } else if i == 1 {
+            pal.primary
+        } else if i == 2 {
+            pal.secondary
+        } else if i == 3 {
+            pal.accent
+        } else {
+            pal.primary
+        }
+
+        let front_nrm: Vec3 = card_dir_to_view(v3(0.0, 0.0, -1.0), card_yaw, card_pitch, card_roll, cam_yaw, cam_pitch)
+        let to_cam_c: Vec3 = v3_norm(v3_neg(center))
+        let is_front: bool = v3_dot(front_nrm, to_cam_c) >= 0.0
+
+        // Soft glowing floor reflection pad directly under each card
+        let sh_y: f32 = -1.62
+        let sh_w: f32 = 0.78 * scale
+        let sh_d: f32 = 0.45 * scale
+        let s_pts: [Vec3; 4] = [
+            v3_add(rot_orbit(v3_sub(v3(center.x - sh_w, sh_y, center.z - sh_d), pivot), cam_yaw, cam_pitch), pivot),
+            v3_add(rot_orbit(v3_sub(v3(center.x + sh_w, sh_y, center.z - sh_d), pivot), cam_yaw, cam_pitch), pivot),
+            v3_add(rot_orbit(v3_sub(v3(center.x + sh_w, sh_y, center.z + sh_d), pivot), cam_yaw, cam_pitch), pivot),
+            v3_add(rot_orbit(v3_sub(v3(center.x - sh_w, sh_y, center.z + sh_d), pivot), cam_yaw, cam_pitch), pivot),
+        ]
+        let sp0: ProjPt = project_pt(s_pts[0], cx, cy, focal)
+        let sp1: ProjPt = project_pt(s_pts[1], cx, cy, focal)
+        let sp2: ProjPt = project_pt(s_pts[2], cx, cy, focal)
+        let sp3: ProjPt = project_pt(s_pts[3], cx, cy, focal)
+        if sp0.vis != 0 && sp1.vis != 0 && sp2.vis != 0 && sp3.vis != 0 {
+            let refl_a: Color4 = col_rgb(
+                grad_a.r * (0.45 + 0.20 * card_kick),
+                grad_a.g * (0.45 + 0.20 * card_kick),
+                grad_a.b * (0.45 + 0.20 * card_kick),
+                (0.26 + 0.14 * card_kick) * (0.45 + 0.55 * focus_w),
+            )
+            let refl_b: Color4 = col_rgb(pal.bg_bot.r, pal.bg_bot.g, pal.bg_bot.b, 0.02)
+            if tri_in_viewport(sp0.sx, sp0.sy, sp1.sx, sp1.sy, sp2.sx, sp2.sy, vp_w, vp_h) {
+                stage_tri(mut s, sp0.sx, sp0.sy, sp1.sx, sp1.sy, sp2.sx, sp2.sy, refl_a, refl_a, refl_b, blend, (sp0.z + sp1.z + sp2.z) * 0.33333334 + 0.35)
+            }
+            if tri_in_viewport(sp0.sx, sp0.sy, sp2.sx, sp2.sy, sp3.sx, sp3.sy, vp_w, vp_h) {
+                stage_tri(mut s, sp0.sx, sp0.sy, sp2.sx, sp2.sy, sp3.sx, sp3.sy, refl_a, refl_b, refl_b, blend, (sp0.z + sp2.z + sp3.z) * 0.33333334 + 0.35)
+            }
+        }
+
+        // Subdivided 4x6 curved glass card surface into s.verts
+        s.vert_count = 0
+        let card_alpha: f32 = 0.80 + 0.15 * focus_w
+
+        for iy in 0..=CARD_NY {
+            let vf: f32 = iy.to_f32() / CARD_NY.to_f32()
+            let vn: f32 = vf * 2.0 - 1.0
+            for ix in 0..=CARD_NX {
+                let uf: f32 = ix.to_f32() / CARD_NX.to_f32()
+                let un: f32 = uf * 2.0 - 1.0
+
+                let curve_z: f32 = -0.028 * (1.0 - un * un) * (1.0 - vn * vn)
+                let local_p: Vec3 = v3(un * hw, vn * hh, curve_z)
+                let local_n: Vec3 = v3_norm(v3(un * 0.14, vn * 0.10, -1.0))
+
+                let pos_v: Vec3 = card_to_view(local_p, scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+                let nrm_raw: Vec3 = card_dir_to_view(local_n, card_yaw, card_pitch, card_roll, cam_yaw, cam_pitch)
+                let nrm_v: Vec3 = if is_front { nrm_raw } else { v3_neg(nrm_raw) }
+                let pr: ProjPt = project_pt(pos_v, cx, cy, focal)
+
+                let diag: f32 = uf * 1.45 + vf * 1.15 - t * 0.55 - s.hover_nx.x * 0.45 + i.to_f32() * 0.37
+                let wave: f32 = 0.5 + 0.5 * cos_f32(diag * TAU)
+                let sheen: f32 = pow8(wave) * (0.38 + 0.38 * focus_w + 0.45 * card_kick + 0.14 * level * focus_w) * lighting
+
+                let base: Color4 = if is_front {
+                    let dark_glass: Color4 = col_rgb(pal.bg_top.r * 0.80 + 0.03, pal.bg_top.g * 0.80 + 0.03, pal.bg_top.b * 0.90 + 0.06, card_alpha)
+                    let tint: Color4 = col_lerp(grad_a, grad_b, clamp01(vf * 0.85 + uf * 0.25))
+                    let body: Color4 = col_lerp(dark_glass, tint, 0.38 + 0.24 * focus_w)
+                    let dx: f32 = un
+                    let dy: f32 = vn - 0.16
+                    let glow: f32 = clamp01(1.0 - (dx * dx + dy * dy) * 0.85)
+                    col_add(body, col_scale(tint, glow * (0.28 + 0.22 * card_kick) * lighting))
+                } else {
+                    let back_dark: Color4 = col_rgb(pal.bg_top.r * 0.65 + 0.02, pal.bg_top.g * 0.65 + 0.02, pal.bg_top.b * 0.78 + 0.05, card_alpha)
+                    let stripe: f32 = 0.5 + 0.5 * sin_f32((uf * 3.0 - vf * 4.0 + t * 0.6) * PI)
+                    col_lerp(back_dark, grad_b, 0.18 + 0.24 * stripe * focus_w)
+                }
+
+                let shaded0: Color4 = shade_studio(
+                    base,
+                    grad_b,
+                    pal.highlight,
+                    pal.highlight,
+                    nrm_v,
+                    pos_v,
+                    lighting,
+                    0.75,
+                    0.72 + 0.35 * card_kick,
+                    card_alpha,
+                )
+                let holo_col: Color4 = col_lerp(pal.highlight, pal.accent, 0.35)
+                let shaded: Color4 = col_add(shaded0, col_scale(holo_col, sheen))
+
+                let v_idx: u64 = s.vert_count.to_u64()
+                if v_idx < MAX_VERTS {
+                    s.verts[v_idx] = Vert3D {
+                        pos: pos_v
+                        nrm: nrm_v
+                        sx: pr.sx
+                        sy: pr.sy
+                        z: pr.z
+                        col: shaded
+                        u: uf
+                        v: vf
+                        vis: pr.vis
+                    }
+                    s.vert_count += 1
+                }
+            }
+        }
+
+        let wire_card: Color4 = col_alpha(pal.wire, 0.55 * blend)
+        for iy in 0..CARD_NY {
+            let row0: u64 = iy * stride
+            let row1: u64 = (iy + 1) * stride
+            for ix in 0..CARD_NX {
+                let a: Vert3D = s.verts[row0 + ix]
+                let b: Vert3D = s.verts[row0 + ix + 1]
+                let c: Vert3D = s.verts[row1 + ix + 1]
+                let d: Vert3D = s.verts[row1 + ix]
+                if a.vis == 0 || b.vis == 0 || c.vis == 0 || d.vis == 0 { continue }
+
+                if tri_in_viewport(a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, vp_w, vp_h) {
+                    stage_tri(mut s, a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, a.col, b.col, c.col, blend, (a.z + b.z + c.z) * 0.33333334)
+                }
+                if tri_in_viewport(a.sx, a.sy, c.sx, c.sy, d.sx, d.sy, vp_w, vp_h) {
+                    stage_tri(mut s, a.sx, a.sy, c.sx, c.sy, d.sx, d.sy, a.col, c.col, d.col, blend, (a.z + c.z + d.z) * 0.33333334)
+                }
+                if s.wireframe != 0 && ix % 2 == 0 {
+                    push_wire_clipped(mut s, mut wire_buf, max_wires, a.sx, a.sy, d.sx, d.sy, wire_card, 0.9, 0.30, vp_w, vp_h)
+                }
+                if s.wireframe != 0 && iy % 2 == 0 {
+                    push_wire_clipped(mut s, mut wire_buf, max_wires, a.sx, a.sy, b.sx, b.sy, wire_card, 0.9, 0.30, vp_w, vp_h)
+                }
+            }
+        }
+
+        let side_sign: f32 = if is_front { 1.0 } else { -1.0 }
+        emit_card_emblem(
+            mut s,
+            i,
+            pal,
+            grad_a,
+            t,
+            scale,
+            card_yaw,
+            card_pitch,
+            card_roll,
+            center,
+            cam_yaw,
+            cam_pitch,
+            lighting,
+            card_kick,
+            blend,
+            side_sign,
+            cx,
+            cy,
+            focal,
+            vp_w,
+            vp_h,
+        )
+
+        // Glowing beveled border & spatial HUD bar accents
+        let z_rim: f32 = -0.018 * side_sign
+        let c_bl: Vec3 = card_to_view(v3(-hw, -hh, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let c_br: Vec3 = card_to_view(v3(hw, -hh, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let c_tr: Vec3 = card_to_view(v3(hw, hh, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let c_tl: Vec3 = card_to_view(v3(-hw, hh, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+
+        let border_col: Color4 = if focus_w > 0.5 {
+            col_alpha(pal.highlight, 0.94 * blend)
+        } else {
+            col_alpha(col_lerp(grad_a, pal.wire, 0.5), 0.60 * blend)
+        }
+        let border_w: f32 = if focus_w > 0.5 { 2.0 + 0.55 * card_kick } else { 1.25 }
+        let border_glow: f32 = if focus_w > 0.5 { 0.80 + 0.20 * card_kick } else { 0.38 }
+
+        push_wire_3d(mut s, mut wire_buf, max_wires, c_bl, c_br, cx, cy, focal, border_col, border_w, border_glow, vp_w, vp_h)
+        push_wire_3d(mut s, mut wire_buf, max_wires, c_br, c_tr, cx, cy, focal, border_col, border_w, border_glow, vp_w, vp_h)
+        push_wire_3d(mut s, mut wire_buf, max_wires, c_tr, c_tl, cx, cy, focal, border_col, border_w, border_glow, vp_w, vp_h)
+        push_wire_3d(mut s, mut wire_buf, max_wires, c_tl, c_bl, cx, cy, focal, border_col, border_w, border_glow, vp_w, vp_h)
+
+        let accent_wire: Color4 = col_alpha(col_lerp(grad_a, pal.highlight, 0.45), 0.75 * blend)
+        let hdr_l: Vec3 = card_to_view(v3(-hw * 0.76, hh * 0.74, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let hdr_r: Vec3 = card_to_view(v3(hw * 0.76, hh * 0.74, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        push_wire_3d(mut s, mut wire_buf, max_wires, hdr_l, hdr_r, cx, cy, focal, accent_wire, 1.15, 0.50, vp_w, vp_h)
+
+        let bar_y: f32 = -hh * 0.58
+        let bar_fill: f32 = clamp_f32(0.20 + 0.42 * focus_w + 0.14 * card_kick, -0.7, 0.76)
+        let bar_l: Vec3 = card_to_view(v3(-hw * 0.76, bar_y, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let bar_m: Vec3 = card_to_view(v3(hw * bar_fill, bar_y, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let bar_r: Vec3 = card_to_view(v3(hw * 0.76, bar_y, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        push_wire_3d(mut s, mut wire_buf, max_wires, bar_l, bar_m, cx, cy, focal, col_alpha(grad_a, 0.92 * blend), 2.2, 0.75 + 0.25 * card_kick, vp_w, vp_h)
+        push_wire_3d(mut s, mut wire_buf, max_wires, bar_m, bar_r, cx, cy, focal, col_alpha(pal.wire, 0.32 * blend), 1.1, 0.20, vp_w, vp_h)
+
+        let foot_l: Vec3 = card_to_view(v3(-hw * 0.76, -hh * 0.76, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        let foot_r: Vec3 = card_to_view(v3(hw * 0.18, -hh * 0.76, z_rim), scale, card_yaw, card_pitch, card_roll, center, cam_yaw, cam_pitch)
+        push_wire_3d(mut s, mut wire_buf, max_wires, foot_l, foot_r, cx, cy, focal, col_alpha(pal.highlight, 0.58 * blend), 1.2, 0.40, vp_w, vp_h)
+    }
+}

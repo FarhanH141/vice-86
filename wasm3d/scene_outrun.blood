@@ -1,0 +1,315 @@
+namespace prism3d_wasm
+
+// ============================================================================
+// Scene 2 — Outrun 3D Sunset Canyon Flight
+// Audio-reactive: BPM scales cruise speed, kick pulses mountain neon ridges
+// & horizon sunset solar bloom!
+// ============================================================================
+
+priv const OUTRUN_NX: u64 = 22
+priv const OUTRUN_NZ: u64 = 18
+
+priv fn outrun_x_at(ix: u64) -> f32 {
+    let u: f32 = (ix.to_f32() / OUTRUN_NX.to_f32()) * 2.0 - 1.0
+    let sgn: f32 = if u < 0.0 { -1.0 } else { 1.0 }
+    let a: f32 = abs_f32(u)
+    sgn * (a * 7.2 + a * a * 9.8)
+}
+
+priv fn outrun_height(wx: f32, wz: f32) -> f32 {
+    let ax: f32 = abs_f32(wx)
+    if ax <= 2.05 {
+        return 0.0
+    }
+    let shoulder: f32 = smoothstep_f32(2.05, 4.75, ax)
+    let w1: f32 = 0.5 + 0.5 * sin_f32(wx * 0.44 + wz * 0.19)
+    let w2: f32 = abs_f32(sin_f32(wx * 0.76 - wz * 0.29 + 0.8))
+    let w3: f32 = abs_f32(cos_f32(wx * 1.28 + wz * 0.48))
+    let ridge: f32 = w1 * 2.15 + w2 * 2.45 + w3 * 1.10
+    let spread: f32 = 0.55 + 0.055 * ax
+    shoulder * (0.35 + ridge * spread)
+}
+
+priv fn outrun_to_view(wx: f32, wy: f32, vz: f32, cam_x: f32, cam_y: f32, bank: f32, pitch_rad: f32) -> Vec3 {
+    let rel: Vec3 = v3(wx - cam_x, wy - cam_y, vz)
+    let r1: Vec3 = rot_y(rel, -bank * 0.16)
+    let r2: Vec3 = rot_x(r1, -pitch_rad)
+    rot_z(r2, -bank * 0.42)
+}
+
+/// Emits the striped glowing Outrun retro sunset sun directly into `tri_buf` (behind terrain).
+priv fn emit_outrun_sun(
+    mut tri_buf: [f32],
+    mut tri_count: u32,
+    max_tris: u32,
+    pal: PaletteColors,
+    sun_cx: f32,
+    sun_cy: f32,
+    sun_r: f32,
+    lighting: f32,
+    kick: f32,
+    blend: f32,
+) {
+    // 1. Soft atmospheric radial solar halo with musical kick bloom
+    let halo_segs: u64 = 20
+    let halo_r: f32 = sun_r * (1.92 + 0.26 * kick)
+    let halo_in: Color4 = col_rgb(
+        pal.accent.r * 0.95 + pal.primary.r * 0.35,
+        pal.accent.g * 0.72 + pal.primary.g * 0.22,
+        pal.accent.b * 0.55 + pal.primary.b * 0.45,
+        (0.36 + 0.18 * kick) * clamp_f32(lighting, 0.5, 1.4) * blend,
+    )
+    let halo_out: Color4 = col_rgb(pal.primary.r * 0.3, pal.primary.g * 0.1, pal.primary.b * 0.35, 0.0)
+
+    for k in 0..halo_segs {
+        let a0: f32 = (k.to_f32() / halo_segs.to_f32()) * TAU
+        let a1: f32 = ((k + 1).to_f32() / halo_segs.to_f32()) * TAU
+        let sc0: (f32, f32) = sin_cos_f32(a0)
+        let sc1: (f32, f32) = sin_cos_f32(a1)
+        let bx: f32 = sun_cx + sc0.1 * halo_r
+        let by: f32 = sun_cy + sc0.0 * halo_r
+        let cx: f32 = sun_cx + sc1.1 * halo_r
+        let cy: f32 = sun_cy + sc1.0 * halo_r
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, sun_cx, sun_cy, bx, by, cx, cy, halo_in, halo_out, halo_out)
+    }
+
+    // 2. Multi-band striped retro sunset disk
+    let top_col: Color4 = pal.highlight
+    let mid_col: Color4 = col_lerp(pal.accent, pal.highlight, 0.22)
+    let bot_col: Color4 = pal.primary
+
+    let dome_slices: u64 = 5
+    for sl in 0..dome_slices {
+        let ny0: f32 = -1.0 + (sl.to_f32() / dome_slices.to_f32()) * 0.96
+        let ny1: f32 = -1.0 + ((sl + 1).to_f32() / dome_slices.to_f32()) * 0.96
+        let hw0: f32 = sqrt_f32(max_f32(0.0, 1.0 - ny0 * ny0)) * sun_r
+        let hw1: f32 = sqrt_f32(max_f32(0.0, 1.0 - ny1 * ny1)) * sun_r
+        let y0: f32 = sun_cy + ny0 * sun_r
+        let y1: f32 = sun_cy + ny1 * sun_r
+
+        let t0: f32 = clamp01((ny0 + 1.0) * 0.5)
+        let t1: f32 = clamp01((ny1 + 1.0) * 0.5)
+        let c0: Color4 = col_alpha(col_lerp(top_col, mid_col, t0 * 1.4), blend)
+        let c1: Color4 = col_alpha(col_lerp(top_col, mid_col, t1 * 1.4), blend)
+
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, sun_cx - hw0, y0, sun_cx + hw0, y0, sun_cx + hw1, y1, c0, c0, c1)
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, sun_cx - hw0, y0, sun_cx + hw1, y1, sun_cx - hw1, y1, c0, c1, c1)
+    }
+
+    let band_starts: [f32; 6] = [0.02, 0.16, 0.31, 0.47, 0.64, 0.81]
+    let band_ends: [f32; 6] = [0.12, 0.25, 0.39, 0.54, 0.69, 0.85]
+    for b in 0..6u64 {
+        let ny0: f32 = band_starts[b]
+        let ny1: f32 = band_ends[b]
+        let hw0: f32 = sqrt_f32(max_f32(0.0, 1.0 - ny0 * ny0)) * sun_r
+        let hw1: f32 = sqrt_f32(max_f32(0.0, 1.0 - ny1 * ny1)) * sun_r
+        let y0: f32 = sun_cy + ny0 * sun_r
+        let y1: f32 = sun_cy + ny1 * sun_r
+
+        let c0: Color4 = col_alpha(col_lerp(mid_col, bot_col, clamp01(ny0)), blend)
+        let c1: Color4 = col_alpha(col_lerp(mid_col, bot_col, clamp01(ny1)), blend)
+
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, sun_cx - hw0, y0, sun_cx + hw0, y0, sun_cx + hw1, y1, c0, c0, c1)
+        emit_tri_direct(mut tri_buf, mut tri_count, max_tris, sun_cx - hw0, y0, sun_cx + hw1, y1, sun_cx - hw1, y1, c0, c1, c1)
+    }
+}
+
+priv fn emit_outrun_stars(
+    mut s: Engine3D,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    pal: PaletteColors,
+    t: f32,
+    bank: f32,
+    horizon_y: f32,
+    blend: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let sky_h: f32 = max_f32(36.0, horizon_y * 0.74)
+    for k in 0..22u64 {
+        let kf: f32 = k.to_f32()
+        let fx: f32 = fract_f32(kf * 0.61803399 + 0.13)
+        let fy: f32 = fract_f32(kf * 0.38196601 + 0.07)
+        let sx: f32 = rem_euclid_f32(fx * vp_w - bank * 42.0, vp_w)
+        let sy: f32 = 12.0 + fy * sky_h
+        let tw: f32 = 0.35 + 0.65 * (0.5 + 0.5 * sin_f32(t * 2.4 + kf * 1.9))
+        let r_px: f32 = 1.6 + tw * 2.0
+        let col: Color4 = col_alpha(pal.highlight, (0.28 + 0.55 * tw) * blend)
+        push_wire_clipped(mut s, mut wire_buf, max_wires, sx - r_px, sy, sx + r_px, sy, col, 1.0, 0.25, vp_w, vp_h)
+        if k % 3 == 0 {
+            push_wire_clipped(mut s, mut wire_buf, max_wires, sx, sy - r_px, sx, sy + r_px, col, 1.0, 0.25, vp_w, vp_h)
+        }
+    }
+}
+
+/// Builds Scene 2 (Outrun 3D Sunset Canyon Flight) into `tri_buf`, `s.staged_tris`, & `wire_buf`.
+pub fn build_scene_outrun(
+    mut s: Engine3D,
+    mut tri_buf: [f32],
+    mut tri_count: u32,
+    max_tris: u32,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    pal: PaletteColors,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let zoom: f32 = clamp_f32(s.zoom.x, 0.55, 1.85)
+    let t: f32 = s.time_s
+    let lighting: f32 = clamp_f32(s.lighting, 0.2, 1.6)
+    let blend: f32 = clamp01(s.scene_blend.x)
+    let kick: f32 = s.kick_smooth
+    let level: f32 = s.level_smooth
+
+    let bank: f32 = clamp_f32(s.bank_angle.x * 0.52 + s.hover_nx.x * 0.22, -0.85, 0.85)
+    let pitch_rad: f32 = clamp_f32((s.pitch.x - 0.12) * 0.30 - s.hover_ny.x * 0.12, -0.35, 0.35)
+
+    let cx: f32 = vp_w * 0.5
+    let horizon_y: f32 = vp_h * (0.44 + pitch_rad * 0.38)
+    let cy: f32 = horizon_y
+    let focal: f32 = min_f32(vp_w, vp_h) * 0.96 * zoom
+
+    let sun_cx: f32 = cx - bank * vp_w * 0.08
+    let sun_r: f32 = min_f32(vp_w, vp_h) * 0.23 * clamp_f32(zoom, 0.72, 1.35) * (1.0 + 0.045 * kick)
+    let sun_cy: f32 = horizon_y - sun_r * 0.14
+
+    emit_outrun_stars(mut s, mut wire_buf, max_wires, pal, t, bank, horizon_y, blend, vp_w, vp_h)
+    emit_outrun_sun(mut tri_buf, mut tri_count, max_tris, pal, sun_cx, sun_cy, sun_r, lighting, kick, blend)
+
+    let step_z: f32 = 1.85
+    let scroll_z: f32 = s.outrun_scroll
+    let base_step: f32 = floor_f32(scroll_z / step_z)
+    let frac_z: f32 = scroll_z - base_step * step_z
+
+    let cam_x: f32 = -bank * 1.40
+    let cam_y: f32 = 2.45 + 0.18 * sin_f32(t * 0.95) - pitch_rad * 0.8
+
+    let fog_col: Color4 = col_lerp(pal.primary, pal.accent, 0.42 + 0.16 * kick)
+    let road_dark: Color4 = col_rgb(pal.bg_top.r * 0.55 + 0.02, pal.bg_top.g * 0.45 + 0.015, pal.bg_top.b * 0.68 + 0.04, 1.0)
+    let mtn_trough: Color4 = col_rgb(pal.bg_top.r * 0.82 + 0.03, pal.bg_top.g * 0.60 + 0.02, pal.bg_bot.b * 0.98 + 0.06, 1.0)
+
+    s.vert_count = 0
+    let stride: u64 = OUTRUN_NX + 1
+    let sun_dir: Vec3 = v3_norm(v3(0.0, 0.34, 0.94))
+
+    for iz in 0..=OUTRUN_NZ {
+        let wz: f32 = (base_step + iz.to_f32()) * step_z
+        let vz: f32 = 1.35 + iz.to_f32() * step_z - frac_z
+        let fog: f32 = smoothstep_f32(14.5, 33.5, vz)
+
+        for ix in 0..=OUTRUN_NX {
+            let wx: f32 = outrun_x_at(ix)
+            let wy: f32 = outrun_height(wx, wz)
+
+            let hx: f32 = outrun_height(wx + 0.45, wz) - outrun_height(wx - 0.45, wz)
+            let hz: f32 = outrun_height(wx, wz + 0.45) - outrun_height(wx, wz - 0.45)
+            let nrm_w: Vec3 = v3_norm(v3(-hx, 0.90, -hz))
+
+            let pos_v: Vec3 = outrun_to_view(wx, wy, vz, cam_x, cam_y, bank, pitch_rad)
+            let pr: ProjPt = project_pt(pos_v, cx, cy, focal)
+
+            let ax: f32 = abs_f32(wx)
+            let vert_col: Color4 = if ax <= 2.15 {
+                let center_glint: f32 = clamp01(1.0 - ax * 0.72)
+                let rail_glow: f32 = smoothstep_f32(1.65, 2.15, ax)
+                let c0: Color4 = col_lerp(road_dark, col_lerp(pal.accent, pal.primary, 0.45), center_glint * (0.28 + 0.14 * level) * lighting)
+                let c1: Color4 = col_lerp(c0, pal.secondary, rail_glow * (0.50 + 0.28 * kick) * lighting)
+                col_lerp(c1, fog_col, fog * 0.92)
+            } else {
+                let elev: f32 = clamp01(wy / 5.2)
+                let sun_lit: f32 = max_f32(0.0, v3_dot(nrm_w, sun_dir))
+                let ridge_col: Color4 = col_lerp(pal.primary, pal.accent, elev * 0.72)
+                let lit_amt: f32 = (0.16 + 0.56 * sun_lit + 0.36 * elev + 0.38 * elev * kick) * lighting
+                let m0: Color4 = col_lerp(mtn_trough, ridge_col, clamp01(lit_amt * 0.80))
+                let crest: f32 = pow4(elev) * (0.38 + 0.48 * kick) * lighting
+                let m1: Color4 = col_add(m0, col_scale(pal.highlight, crest))
+                col_lerp(m1, fog_col, fog * 0.92)
+            }
+
+            let v_idx: u64 = s.vert_count.to_u64()
+            if v_idx < MAX_VERTS {
+                s.verts[v_idx] = Vert3D {
+                    pos: pos_v
+                    nrm: nrm_w
+                    sx: pr.sx
+                    sy: pr.sy
+                    z: pr.z
+                    col: vert_col
+                    u: wx
+                    v: vz
+                    vis: pr.vis
+                }
+                s.vert_count += 1
+            }
+        }
+    }
+
+    let wire_mode: bool = s.wireframe != 0
+    for iz in 0..OUTRUN_NZ {
+        let row0: u64 = iz * stride
+        let row1: u64 = (iz + 1) * stride
+        let z_fade: f32 = 1.0 - smoothstep_f32(13.0, 32.0, 1.35 + iz.to_f32() * step_z)
+
+        for ix in 0..OUTRUN_NX {
+            let a: Vert3D = s.verts[row0 + ix]
+            let b: Vert3D = s.verts[row0 + ix + 1]
+            let c: Vert3D = s.verts[row1 + ix + 1]
+            let d: Vert3D = s.verts[row1 + ix]
+            if a.vis == 0 || b.vis == 0 || c.vis == 0 || d.vis == 0 { continue }
+
+            if tri_in_viewport(a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, vp_w, vp_h) {
+                stage_tri(mut s, a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, a.col, b.col, c.col, blend, (a.z + b.z + c.z) * 0.33333334)
+            }
+            if tri_in_viewport(a.sx, a.sy, c.sx, c.sy, d.sx, d.sy, vp_w, vp_h) {
+                stage_tri(mut s, a.sx, a.sy, c.sx, c.sy, d.sx, d.sy, a.col, c.col, d.col, blend, (a.z + c.z + d.z) * 0.33333334)
+            }
+
+            let draw_grid: bool = wire_mode || (iz < 11 && z_fade > 0.08)
+            if draw_grid {
+                let is_mtn: bool = abs_f32(a.u) > 2.2
+                let grid_col: Color4 = if is_mtn {
+                    col_alpha(pal.primary, ((if wire_mode { 0.74 } else { 0.44 }) + 0.32 * kick) * z_fade * blend)
+                } else {
+                    col_alpha(pal.wire, ((if wire_mode { 0.80 } else { 0.50 }) + 0.22 * kick) * z_fade * blend)
+                }
+                let grid_glow: f32 = if is_mtn { 0.48 + 0.44 * kick } else { 0.40 + 0.25 * kick }
+                let step_x: u64 = if wire_mode { 1 } else { 2 }
+                let step_z_grid: u64 = if wire_mode { 1 } else { 2 }
+                if iz % step_z_grid == 0 && ix % step_x == 0 {
+                    push_wire_clipped(mut s, mut wire_buf, max_wires, a.sx, a.sy, b.sx, b.sy, grid_col, 1.1, grid_glow, vp_w, vp_h)
+                }
+                if ix % step_x == 0 && iz < 10 {
+                    push_wire_clipped(mut s, mut wire_buf, max_wires, a.sx, a.sy, d.sx, d.sy, grid_col, 1.0, grid_glow, vp_w, vp_h)
+                }
+            }
+        }
+    }
+
+    // Glowing neon highway rails & scrolling center speed-dashes
+    let rail_col: Color4 = pal.secondary
+    let dash_col: Color4 = pal.highlight
+    let rail_glow: f32 = 0.80 + 0.20 * kick
+    for iz in 0..14u64 {
+        let vz0: f32 = 1.35 + iz.to_f32() * step_z - frac_z
+        let vz1: f32 = vz0 + step_z
+        let fade: f32 = 1.0 - smoothstep_f32(14.0, 29.0, vz0)
+        if fade <= 0.05 { continue }
+
+        let l0: Vec3 = outrun_to_view(-2.10, 0.03, vz0, cam_x, cam_y, bank, pitch_rad)
+        let l1: Vec3 = outrun_to_view(-2.10, 0.03, vz1, cam_x, cam_y, bank, pitch_rad)
+        let r0: Vec3 = outrun_to_view(2.10, 0.03, vz0, cam_x, cam_y, bank, pitch_rad)
+        let r1: Vec3 = outrun_to_view(2.10, 0.03, vz1, cam_x, cam_y, bank, pitch_rad)
+        let rc: Color4 = col_alpha(rail_col, 0.94 * fade * blend)
+        let rw: f32 = 2.25 + 0.55 * kick
+        push_wire_3d(mut s, mut wire_buf, max_wires, l0, l1, cx, cy, focal, rc, rw, rail_glow, vp_w, vp_h)
+        push_wire_3d(mut s, mut wire_buf, max_wires, r0, r1, cx, cy, focal, rc, rw, rail_glow, vp_w, vp_h)
+
+        let world_idx: i64 = base_step.to_i64() + iz.to_i64()
+        if (world_idx & 1i64) == 0 {
+            let d0: Vec3 = outrun_to_view(0.0, 0.04, vz0 + 0.15, cam_x, cam_y, bank, pitch_rad)
+            let d1: Vec3 = outrun_to_view(0.0, 0.04, vz0 + step_z * 0.58, cam_x, cam_y, bank, pitch_rad)
+            push_wire_3d(mut s, mut wire_buf, max_wires, d0, d1, cx, cy, focal, col_alpha(dash_col, 0.88 * fade * blend), 1.9, 0.75, vp_w, vp_h)
+        }
+    }
+}

@@ -1,0 +1,635 @@
+namespace prism3d_wasm
+
+// ============================================================================
+// Pure Zero-GC 3D Math, Analytical Springs, Studio Shading & Painter's Sort
+// ============================================================================
+
+pub const PI: f32 = 3.141592653589793
+pub const TAU: f32 = 6.283185307179586
+pub const NEAR_Z: f32 = 0.25
+
+pub fn clamp_f32(x: f32, lo: f32, hi: f32) -> f32 {
+    if !(x >= lo) {
+        lo
+    } else if x > hi {
+        hi
+    } else {
+        x
+    }
+}
+
+pub fn clamp01(x: f32) -> f32 {
+    clamp_f32(x, 0.0, 1.0)
+}
+
+pub fn min_f32(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
+pub fn max_f32(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
+
+pub fn abs_f32(x: f32) -> f32 {
+    if x < 0.0 { -x } else { x }
+}
+
+pub fn smoothstep_f32(e0: f32, e1: f32, x: f32) -> f32 {
+    let denom: f32 = e1 - e0
+    if abs_f32(denom) < 0.000001 {
+        return if x >= e1 { 1.0 } else { 0.0 }
+    }
+    let t: f32 = clamp01((x - e0) / denom)
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn floor_f32(x: f32) -> f32 {
+    std.f32.floor(x)
+}
+
+pub fn fract_f32(x: f32) -> f32 {
+    x - floor_f32(x)
+}
+
+pub fn rem_euclid_f32(x: f32, m: f32) -> f32 {
+    if m <= 0.0 { return 0.0 }
+    let r: f32 = x - floor_f32(x / m) * m
+    if r < 0.0 { r + m } else if r >= m { r - m } else { r }
+}
+
+pub fn sqrt_f32(x: f32) -> f32 {
+    if x <= 0.0 { 0.0 } else { std.f32.sqrt(x) }
+}
+
+pub fn exp_f32(x: f32) -> f32 {
+    std.f32.exp(clamp_f32(x, -40.0, 40.0))
+}
+
+/// Pure-Blood minimax polynomial sin_cos (zero libm imports on wasm32, < 2e-6 max error).
+pub fn sin_cos_f32(angle: f32) -> (f32, f32) {
+    if !std.f32.is_finite(angle) {
+        return (0.0, 1.0)
+    }
+    let half_pi: f32 = 1.5707963267948966
+    let inv_half_pi: f32 = 0.6366197723675814
+    let q_f: f32 = floor_f32(angle * inv_half_pi + 0.5)
+    let x: f32 = angle - q_f * half_pi
+    let x2: f32 = x * x
+
+    // Minimax odd polynomial for sin(x) on [-pi/4, pi/4]
+    let s: f32 = x * (1.0 + x2 * (-0.16666667 + x2 * (0.008333331 + x2 * (-0.000198409))))
+    // Minimax even polynomial for cos(x) on [-pi/4, pi/4]
+    let c: f32 = 1.0 + x2 * (-0.5 + x2 * (0.04166664 + x2 * (-0.001388839 + x2 * 0.0000247609)))
+
+    let qi: i64 = q_f.to_i64()
+    let quad: i64 = qi & 3i64
+    if quad == 0i64 {
+        (s, c)
+    } else if quad == 1i64 {
+        (c, -s)
+    } else if quad == 2i64 {
+        (-s, -c)
+    } else {
+        (-c, s)
+    }
+}
+
+pub fn sin_f32(a: f32) -> f32 {
+    sin_cos_f32(a).0
+}
+
+pub fn cos_f32(a: f32) -> f32 {
+    sin_cos_f32(a).1
+}
+
+/// Exact analytical spring integrator (critically damped when bounce == 0, bouncy when bounce > 0).
+pub fn step_spring(mut sp: SpringVal, duration: f32, bounce: f32, dt: f32) {
+    if !std.f32.is_finite(sp.x) || !std.f32.is_finite(sp.v) || !std.f32.is_finite(sp.to) {
+        sp.x = if std.f32.is_finite(sp.to) { sp.to } else { 0.0 }
+        sp.v = 0.0
+        sp.to = sp.x
+        return
+    }
+    let dx: f32 = sp.x - sp.to
+    if abs_f32(dx) < 0.0004 && abs_f32(sp.v) < 0.0004 {
+        sp.x = sp.to
+        sp.v = 0.0
+        return
+    }
+
+    let omega: f32 = TAU / max_f32(0.05, duration)
+    let zeta: f32 = clamp_f32(1.0 - bounce, 0.25, 1.0)
+    let step: f32 = clamp_f32(dt, 0.0005, 0.05)
+
+    if zeta >= 0.999 {
+        let e: f32 = exp_f32(-omega * step)
+        let k: f32 = sp.v + omega * dx
+        let new_dx: f32 = (dx + k * step) * e
+        let new_v: f32 = (sp.v - k * omega * step) * e
+        sp.x = sp.to + new_dx
+        sp.v = new_v
+    } else {
+        let wd: f32 = omega * sqrt_f32(max_f32(0.0001, 1.0 - zeta * zeta))
+        let e: f32 = exp_f32(-zeta * omega * step)
+        let sc: (f32, f32) = sin_cos_f32(wd * step)
+        let s: f32 = sc.0
+        let c: f32 = sc.1
+        let a: f32 = dx
+        let b: f32 = (sp.v + zeta * omega * dx) / wd
+        let new_dx: f32 = e * (a * c + b * s)
+        let new_v: f32 = e * ((b * wd - a * zeta * omega) * c - (a * wd + b * zeta * omega) * s)
+        sp.x = sp.to + new_dx
+        sp.v = new_v
+    }
+}
+
+pub fn v3(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3 { x, y, z }
+}
+
+pub fn v4(x: f32, y: f32, z: f32, w: f32) -> Vec4 {
+    Vec4 { x, y, z, w }
+}
+
+pub fn v3_add(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+}
+
+pub fn v3_sub(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+pub fn v3_scale(a: Vec3, s: f32) -> Vec3 {
+    Vec3 { x: a.x * s, y: a.y * s, z: a.z * s }
+}
+
+pub fn v3_neg(a: Vec3) -> Vec3 {
+    Vec3 { x: -a.x, y: -a.y, z: -a.z }
+}
+
+pub fn v3_dot(a: Vec3, b: Vec3) -> f32 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+pub fn v3_cross(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 {
+        x: a.y * b.z - a.z * b.y
+        y: a.z * b.x - a.x * b.z
+        z: a.x * b.y - a.y * b.x
+    }
+}
+
+pub fn v3_norm(a: Vec3) -> Vec3 {
+    let ls: f32 = a.x * a.x + a.y * a.y + a.z * a.z
+    if ls < 0.00000001 {
+        return Vec3 { x: 0.0, y: 0.0, z: -1.0 }
+    }
+    let inv: f32 = 1.0 / sqrt_f32(ls)
+    Vec3 { x: a.x * inv, y: a.y * inv, z: a.z * inv }
+}
+
+pub fn v3_lerp(a: Vec3, b: Vec3, t: f32) -> Vec3 {
+    Vec3 {
+        x: a.x + (b.x - a.x) * t
+        y: a.y + (b.y - a.y) * t
+        z: a.z + (b.z - a.z) * t
+    }
+}
+
+pub fn rot_x(p: Vec3, a: f32) -> Vec3 {
+    let sc: (f32, f32) = sin_cos_f32(a)
+    let s: f32 = sc.0
+    let c: f32 = sc.1
+    Vec3 {
+        x: p.x
+        y: p.y * c - p.z * s
+        z: p.y * s + p.z * c
+    }
+}
+
+pub fn rot_y(p: Vec3, a: f32) -> Vec3 {
+    let sc: (f32, f32) = sin_cos_f32(a)
+    let s: f32 = sc.0
+    let c: f32 = sc.1
+    Vec3 {
+        x: p.x * c + p.z * s
+        y: p.y
+        z: -p.x * s + p.z * c
+    }
+}
+
+pub fn rot_z(p: Vec3, a: f32) -> Vec3 {
+    let sc: (f32, f32) = sin_cos_f32(a)
+    let s: f32 = sc.0
+    let c: f32 = sc.1
+    Vec3 {
+        x: p.x * c - p.y * s
+        y: p.x * s + p.y * c
+        z: p.z
+    }
+}
+
+pub fn rot_orbit(p: Vec3, yaw: f32, pitch: f32) -> Vec3 {
+    rot_x(rot_y(p, yaw), pitch)
+}
+
+pub fn rot4_xw(p: Vec4, a: f32) -> Vec4 {
+    let sc: (f32, f32) = sin_cos_f32(a)
+    let s: f32 = sc.0
+    let c: f32 = sc.1
+    Vec4 {
+        x: p.x * c - p.w * s
+        y: p.y
+        z: p.z
+        w: p.x * s + p.w * c
+    }
+}
+
+pub fn rot4_zw(p: Vec4, a: f32) -> Vec4 {
+    let sc: (f32, f32) = sin_cos_f32(a)
+    let s: f32 = sc.0
+    let c: f32 = sc.1
+    Vec4 {
+        x: p.x
+        y: p.y
+        z: p.z * c - p.w * s
+        w: p.z * s + p.w * c
+    }
+}
+
+pub fn rot4_yw(p: Vec4, a: f32) -> Vec4 {
+    let sc: (f32, f32) = sin_cos_f32(a)
+    let s: f32 = sc.0
+    let c: f32 = sc.1
+    Vec4 {
+        x: p.x
+        y: p.y * c - p.w * s
+        z: p.z
+        w: p.y * s + p.w * c
+    }
+}
+
+pub fn proj4_to_3(p: Vec4, d4: f32, scale: f32) -> Vec3 {
+    let denom: f32 = max_f32(0.55, d4 - p.w)
+    let f: f32 = scale / denom
+    Vec3 { x: p.x * f, y: p.y * f, z: p.z * f }
+}
+
+pub fn project_pt(v: Vec3, cx: f32, cy: f32, focal: f32) -> ProjPt {
+    if v.z <= NEAR_Z {
+        return ProjPt { sx: cx, sy: cy, z: v.z, vis: 0 }
+    }
+    let inv: f32 = focal / v.z
+    let sx: f32 = cx + v.x * inv
+    let sy: f32 = cy - v.y * inv
+    let ok: u32 = if std.f32.is_finite(sx) && std.f32.is_finite(sy) { 1 } else { 0 }
+    ProjPt { sx, sy, z: v.z, vis: ok }
+}
+
+pub fn col_rgb(r: f32, g: f32, b: f32, a: f32) -> Color4 {
+    Color4 {
+        r: clamp01(r)
+        g: clamp01(g)
+        b: clamp01(b)
+        a: clamp01(a)
+    }
+}
+
+pub fn col_alpha(c: Color4, a: f32) -> Color4 {
+    Color4 { r: c.r, g: c.g, b: c.b, a: clamp01(a) }
+}
+
+pub fn col_lerp(a: Color4, b: Color4, t: f32) -> Color4 {
+    let u: f32 = clamp01(t)
+    Color4 {
+        r: a.r + (b.r - a.r) * u
+        g: a.g + (b.g - a.g) * u
+        b: a.b + (b.b - a.b) * u
+        a: a.a + (b.a - a.a) * u
+    }
+}
+
+pub fn col_scale(c: Color4, s: f32) -> Color4 {
+    col_rgb(c.r * s, c.g * s, c.b * s, c.a)
+}
+
+pub fn col_add(a: Color4, b: Color4) -> Color4 {
+    col_rgb(a.r + b.r, a.g + b.g, a.b + b.b, max_f32(a.a, b.a))
+}
+
+pub fn pow4(x: f32) -> f32 {
+    let s: f32 = x * x
+    s * s
+}
+
+pub fn pow8(x: f32) -> f32 {
+    let s: f32 = pow4(x)
+    s * s
+}
+
+pub fn pow16(x: f32) -> f32 {
+    let s: f32 = pow8(x)
+    s * s
+}
+
+/// Dual-light studio shading tuned for crisp vibrant sRGB WebGL2 Gouraud surfaces.
+pub fn shade_studio(
+    base: Color4,
+    fill_col: Color4,
+    accent: Color4,
+    highlight: Color4,
+    nrm: Vec3,
+    view_pos: Vec3,
+    lighting: f32,
+    spec_strength: f32,
+    rim_strength: f32,
+    alpha: f32,
+) -> Color4 {
+    let n: Vec3 = v3_norm(nrm)
+    let v: Vec3 = v3_norm(v3_neg(view_pos))
+
+    let l_key: Vec3 = v3_norm(v3(0.52, 0.70, -0.49))
+    let l_fill: Vec3 = v3_norm(v3(-0.74, -0.32, -0.58))
+
+    let ndl_key: f32 = max_f32(0.0, v3_dot(n, l_key))
+    let ndl_fill: f32 = max_f32(0.0, v3_dot(n, l_fill))
+    let ndv: f32 = clamp01(v3_dot(n, v))
+
+    let h: Vec3 = v3_norm(v3_add(l_key, v))
+    let ndh: f32 = max_f32(0.0, v3_dot(n, h))
+    let spec: f32 = pow16(ndh) * spec_strength * lighting
+
+    let fres_base: f32 = 1.0 - ndv
+    let rim: f32 = fres_base * fres_base * fres_base * rim_strength * (0.48 + 0.52 * lighting)
+
+    let hemi: f32 = 0.22 + 0.12 * (n.y * 0.5 + 0.5)
+    let diff: f32 = hemi + ndl_key * 0.82 * lighting
+    let fill_amt: f32 = ndl_fill * 0.40 * lighting
+
+    let r: f32 = base.r * diff + fill_col.r * fill_amt + accent.r * rim + highlight.r * spec
+    let g: f32 = base.g * diff + fill_col.g * fill_amt + accent.g * rim + highlight.g * spec
+    let b: f32 = base.b * diff + fill_col.b * fill_amt + accent.b * rim + highlight.b * spec
+    col_rgb(r, g, b, alpha)
+}
+
+/// Checks if a screen-space triangle is finite, non-degenerate, and intersects the viewport.
+pub fn tri_in_viewport(ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, vp_w: f32, vp_h: f32) -> bool {
+    if !std.f32.is_finite(ax) || !std.f32.is_finite(ay)
+        || !std.f32.is_finite(bx) || !std.f32.is_finite(by)
+        || !std.f32.is_finite(cx) || !std.f32.is_finite(cy)
+    {
+        return false
+    }
+    let margin: f32 = 36.0
+    let min_x: f32 = min_f32(ax, min_f32(bx, cx))
+    let max_x: f32 = max_f32(ax, max_f32(bx, cx))
+    let min_y: f32 = min_f32(ay, min_f32(by, cy))
+    let max_y: f32 = max_f32(ay, max_f32(by, cy))
+    if max_x < -margin || min_x > vp_w + margin || max_y < -margin || min_y > vp_h + margin {
+        return false
+    }
+    let area2: f32 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    abs_f32(area2) > 0.05
+}
+
+/// Writes a triangle directly into `tri_buf` (for backdrop & sun layers behind depth-sorted 3D).
+pub fn emit_tri_direct(
+    mut tri_buf: [f32],
+    mut tri_count: u32,
+    max_tris: u32,
+    ax: f32,
+    ay: f32,
+    bx: f32,
+    by: f32,
+    cx: f32,
+    cy: f32,
+    ca: Color4,
+    cb: Color4,
+    cc: Color4,
+) {
+    if tri_count >= max_tris { return }
+    let base: u64 = tri_count.to_u64() * FLOATS_PER_TRI
+    if base + FLOATS_PER_TRI > tri_buf.len() { return }
+    if !std.f32.is_finite(ax) || !std.f32.is_finite(ay)
+        || !std.f32.is_finite(bx) || !std.f32.is_finite(by)
+        || !std.f32.is_finite(cx) || !std.f32.is_finite(cy)
+    {
+        return
+    }
+    tri_buf[base + 0] = ax
+    tri_buf[base + 1] = ay
+    tri_buf[base + 2] = clamp01(ca.r)
+    tri_buf[base + 3] = clamp01(ca.g)
+    tri_buf[base + 4] = clamp01(ca.b)
+    tri_buf[base + 5] = clamp01(ca.a)
+
+    tri_buf[base + 6] = bx
+    tri_buf[base + 7] = by
+    tri_buf[base + 8] = clamp01(cb.r)
+    tri_buf[base + 9] = clamp01(cb.g)
+    tri_buf[base + 10] = clamp01(cb.b)
+    tri_buf[base + 11] = clamp01(cb.a)
+
+    tri_buf[base + 12] = cx
+    tri_buf[base + 13] = cy
+    tri_buf[base + 14] = clamp01(cc.r)
+    tri_buf[base + 15] = clamp01(cc.g)
+    tri_buf[base + 16] = clamp01(cc.b)
+    tri_buf[base + 17] = clamp01(cc.a)
+    tri_count += 1
+}
+
+/// Stages a 3D Gouraud triangle into `s.staged_tris` & `s.sort_keys` for painter's depth sort.
+pub fn stage_tri(
+    mut s: Engine3D,
+    ax: f32,
+    ay: f32,
+    bx: f32,
+    by: f32,
+    cx: f32,
+    cy: f32,
+    ca: Color4,
+    cb: Color4,
+    cc: Color4,
+    alpha_mul: f32,
+    depth: f32,
+) {
+    if alpha_mul <= 0.001 { return }
+    let idx: u64 = s.staged_count.to_u64()
+    if idx >= MAX_STAGED_TRIS { return }
+    if !std.f32.is_finite(depth) { return }
+    let base: u64 = idx * FLOATS_PER_TRI
+    s.staged_tris[base + 0] = ax
+    s.staged_tris[base + 1] = ay
+    s.staged_tris[base + 2] = clamp01(ca.r)
+    s.staged_tris[base + 3] = clamp01(ca.g)
+    s.staged_tris[base + 4] = clamp01(ca.b)
+    s.staged_tris[base + 5] = clamp01(ca.a * alpha_mul)
+    s.staged_tris[base + 6] = bx
+    s.staged_tris[base + 7] = by
+    s.staged_tris[base + 8] = clamp01(cb.r)
+    s.staged_tris[base + 9] = clamp01(cb.g)
+    s.staged_tris[base + 10] = clamp01(cb.b)
+    s.staged_tris[base + 11] = clamp01(cb.a * alpha_mul)
+    s.staged_tris[base + 12] = cx
+    s.staged_tris[base + 13] = cy
+    s.staged_tris[base + 14] = clamp01(cc.r)
+    s.staged_tris[base + 15] = clamp01(cc.g)
+    s.staged_tris[base + 16] = clamp01(cc.b)
+    s.staged_tris[base + 17] = clamp01(cc.a * alpha_mul)
+    s.sort_keys[idx] = SortKey { depth, idx: idx.to_u32() }
+    s.staged_count += 1
+}
+
+/// Liang-Barsky viewport clipper writing a 10-float wire segment directly into `wire_buf`.
+pub fn push_wire_clipped(
+    mut s: Engine3D,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    color: Color4,
+    width: f32,
+    glow: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    if s.wire_count >= max_wires { return }
+    if color.a <= 0.005 { return }
+    let base: u64 = s.wire_count.to_u64() * FLOATS_PER_WIRE
+    if base + FLOATS_PER_WIRE > wire_buf.len() { return }
+    if !std.f32.is_finite(x0) || !std.f32.is_finite(y0) || !std.f32.is_finite(x1) || !std.f32.is_finite(y1) {
+        return
+    }
+    let dx: f32 = x1 - x0
+    let dy: f32 = y1 - y0
+    if dx * dx + dy * dy < 0.25 { return }
+
+    let t0: f32 = 0.0
+    let t1: f32 = 1.0
+    let pad: f32 = 2.0
+    let xmin: f32 = -pad
+    let xmax: f32 = vp_w + pad
+    let ymin: f32 = -pad
+    let ymax: f32 = vp_h + pad
+
+    let p_arr: [f32; 4] = [-dx, dx, -dy, dy]
+    let q_arr: [f32; 4] = [x0 - xmin, xmax - x0, y0 - ymin, ymax - y0]
+    for i in 0..4u64 {
+        let p: f32 = p_arr[i]
+        let q: f32 = q_arr[i]
+        if abs_f32(p) < 0.000001 {
+            if q < 0.0 { return }
+        } else {
+            let r: f32 = q / p
+            if p < 0.0 {
+                if r > t1 { return }
+                if r > t0 { t0 = r }
+            } else {
+                if r < t0 { return }
+                if r < t1 { t1 = r }
+            }
+        }
+    }
+    if t1 <= t0 { return }
+
+    let ax: f32 = clamp_f32(x0 + dx * t0, 0.0, vp_w)
+    let ay: f32 = clamp_f32(y0 + dy * t0, 0.0, vp_h)
+    let bx: f32 = clamp_f32(x0 + dx * t1, 0.0, vp_w)
+    let by: f32 = clamp_f32(y0 + dy * t1, 0.0, vp_h)
+    let cdx: f32 = bx - ax
+    let cdy: f32 = by - ay
+    if cdx * cdx + cdy * cdy < 0.25 { return }
+
+    wire_buf[base + 0] = ax
+    wire_buf[base + 1] = ay
+    wire_buf[base + 2] = bx
+    wire_buf[base + 3] = by
+    wire_buf[base + 4] = clamp01(color.r)
+    wire_buf[base + 5] = clamp01(color.g)
+    wire_buf[base + 6] = clamp01(color.b)
+    wire_buf[base + 7] = clamp01(color.a)
+    wire_buf[base + 8] = clamp_f32(width, 0.5, 6.0)
+    wire_buf[base + 9] = clamp01(glow)
+    s.wire_count += 1
+}
+
+/// Projects a 3D view-space segment with near-plane clipping into `wire_buf`.
+pub fn push_wire_3d(
+    mut s: Engine3D,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    a: Vec3,
+    b: Vec3,
+    cx: f32,
+    cy: f32,
+    focal: f32,
+    color: Color4,
+    width: f32,
+    glow: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    if s.wire_count >= max_wires { return }
+    if a.z <= NEAR_Z && b.z <= NEAR_Z { return }
+    let pa: Vec3 = a
+    let pb: Vec3 = b
+    if pa.z <= NEAR_Z {
+        let t: f32 = (NEAR_Z - pa.z) / (pb.z - pa.z)
+        pa = v3_lerp(pa, pb, t)
+    } else if pb.z <= NEAR_Z {
+        let t: f32 = (NEAR_Z - pb.z) / (pa.z - pb.z)
+        pb = v3_lerp(pb, pa, t)
+    }
+    let sa: ProjPt = project_pt(pa, cx, cy, focal)
+    let sb: ProjPt = project_pt(pb, cx, cy, focal)
+    if sa.vis != 0 && sb.vis != 0 {
+        push_wire_clipped(mut s, mut wire_buf, max_wires, sa.sx, sa.sy, sb.sx, sb.sy, color, width, glow, vp_w, vp_h)
+    }
+}
+
+/// Zero-allocation in-place heapsort sorting `s.sort_keys[0..s.staged_count]` DESCENDING by depth.
+pub fn sort_depth_keys(mut s: Engine3D) {
+    let n: u64 = s.staged_count.to_u64()
+    if n <= 1 { return }
+
+    let start: u64 = n / 2
+    loop (i: u64 = start) {
+        if i == 0 { break }
+        let idx: u64 = i - 1
+        sift_down_min_key(mut s, idx, n)
+        continue(idx)
+    }
+
+    loop (end: u64 = n) {
+        if end <= 1 { break }
+        let last: u64 = end - 1
+        let tmp: SortKey = s.sort_keys[0]
+        s.sort_keys[0] = s.sort_keys[last]
+        s.sort_keys[last] = tmp
+        sift_down_min_key(mut s, 0, last)
+        continue(last)
+    }
+}
+
+priv fn sift_down_min_key(mut s: Engine3D, start: u64, end: u64) {
+    loop (root: u64 = start) {
+        let left: u64 = root * 2 + 1
+        if left >= end { break }
+        let smallest: u64 = root
+        if s.sort_keys[left].depth < s.sort_keys[smallest].depth {
+            smallest = left
+        }
+        let right: u64 = left + 1
+        if right < end && s.sort_keys[right].depth < s.sort_keys[smallest].depth {
+            smallest = right
+        }
+        if smallest == root { break }
+        let tmp: SortKey = s.sort_keys[root]
+        s.sort_keys[root] = s.sort_keys[smallest]
+        s.sort_keys[smallest] = tmp
+        continue(smallest)
+    }
+}

@@ -1,0 +1,208 @@
+namespace prism3d_wasm
+
+priv fn make_zero_vert() -> Vert3D {
+    Vert3D {
+        pos: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+        nrm: Vec3 { x: 0.0, y: 0.0, z: -1.0 },
+        sx: 0.0, sy: 0.0, z: 0.0,
+        col: Color4 { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
+        u: 0.0, v: 0.0, vis: 0,
+    }
+}
+
+priv fn make_test_engine() -> Vec<Engine3D> {
+    let v: Vec<Engine3D> = Vec.with_capacity<Engine3D>(1)
+    v.push(Engine3D {
+        scene: 0, shape: 0, prev_shape: 0, palette: 0,
+        active_card: 2, card_flipped: 0, wireframe: 0, auto_orbit: 1,
+        time_s: 0.0, outrun_scroll: 0.0, auto_yaw_offset: 0.0,
+        speed: 1.0, lighting: 1.0, bpm: 108.0,
+        audio_kick_in: 0.0, audio_level_in: 0.0, kick_smooth: 0.0, level_smooth: 0.0,
+        shape_morph: spring_rest(1.0),
+        card_focus: spring_rest(2.0),
+        card_flip: spring_rest(0.0),
+        bank_angle: spring_rest(0.0),
+        scene_blend: spring_rest(1.0),
+        yaw: spring_rest(0.45),
+        pitch: spring_rest(0.28),
+        zoom: spring_rest(1.0),
+        hover_nx: spring_rest(0.0),
+        hover_ny: spring_rest(0.0),
+        staged_count: 0, vert_count: 0, extra_count: 0, wire_count: 0,
+        staged_tris: [0.0; 28800],
+        sort_keys: [SortKey { depth: 0.0, idx: 0 }; 1600],
+        verts: [make_zero_vert(); 600],
+        extra_pts: [Vec3 { x: 0.0, y: 0.0, z: 0.0 }; 32],
+    })
+    init_engine_in_place(mut v[0])
+    v
+}
+
+/// Strictly Zero-GC render wrapper enforced at runtime by Blood's @budget(max_heap_allocs: 0).
+@budget(max_heap_allocs: 0)
+priv fn render_zero_alloc(
+    mut s: Engine3D,
+    dt: f32,
+    vp_w: f32,
+    vp_h: f32,
+    mut tri_buf: [f32],
+    mut wire_buf: [f32],
+) -> u32 {
+    step_and_render_in_place(mut s, dt, vp_w, vp_h, mut tri_buf, mut wire_buf)
+}
+
+priv fn assert_valid_frame(packed: u32, tri_buf: [f32], wire_buf: [f32], vp_w: f32, vp_h: f32) -> (u32, u32) {
+    let tri_count: u32 = packed & 0xFFFF
+    let wire_count: u32 = (packed >> 16) & 0xFFFF
+    assert tri_count > 10
+    assert tri_count.to_u64() * FLOATS_PER_TRI <= tri_buf.len()
+    assert wire_count.to_u64() * FLOATS_PER_WIRE <= wire_buf.len()
+
+    let t_len: u64 = tri_count.to_u64() * FLOATS_PER_TRI
+    for i in 0..t_len {
+        assert std.f32.is_finite(tri_buf[i])
+    }
+    for t in 0..tri_count.to_u64() {
+        let base: u64 = t * FLOATS_PER_TRI
+        // Check color channels are in [0, 1]
+        for v in 0..3u64 {
+            let vb: u64 = base + v * 6
+            assert tri_buf[vb + 2] >= 0.0 && tri_buf[vb + 2] <= 1.0
+            assert tri_buf[vb + 3] >= 0.0 && tri_buf[vb + 3] <= 1.0
+            assert tri_buf[vb + 4] >= 0.0 && tri_buf[vb + 4] <= 1.0
+            assert tri_buf[vb + 5] >= 0.0 && tri_buf[vb + 5] <= 1.0
+        }
+    }
+
+    let w_len: u64 = wire_count.to_u64() * FLOATS_PER_WIRE
+    for i in 0..w_len {
+        assert std.f32.is_finite(wire_buf[i])
+    }
+    for w in 0..wire_count.to_u64() {
+        let base: u64 = w * FLOATS_PER_WIRE
+        assert wire_buf[base + 0] >= 0.0 && wire_buf[base + 0] <= vp_w
+        assert wire_buf[base + 1] >= 0.0 && wire_buf[base + 1] <= vp_h
+        assert wire_buf[base + 2] >= 0.0 && wire_buf[base + 2] <= vp_w
+        assert wire_buf[base + 3] >= 0.0 && wire_buf[base + 3] <= vp_h
+        assert wire_buf[base + 9] >= 0.0 && wire_buf[base + 9] <= 1.0
+    }
+    (tri_count, wire_count)
+}
+
+test "zero heap allocations across all 3 scenes" {
+    let eng: Vec<Engine3D> = make_test_engine()
+    let tri_buf: Vec<f32> = Vec.with_capacity<f32>(36864)
+    for _ in 0..36864u64 { tri_buf.push(0.0) }
+    let wire_buf: Vec<f32> = Vec.with_capacity<f32>(10240)
+    for _ in 0..10240u64 { wire_buf.push(0.0) }
+
+    for scene in 0..3u32 {
+        set_scene_in_place(mut eng[0], scene)
+        set_param_in_place(mut eng[0], P_WIREFRAME, 1.0)
+        set_param_in_place(mut eng[0], P_AUDIO_KICK, 0.85)
+        set_param_in_place(mut eng[0], P_AUDIO_LEVEL, 0.70)
+        for _ in 0..5u64 {
+            let packed: u32 = render_zero_alloc(mut eng[0], 0.016667, 800.0, 450.0, mut tri_buf.items.slice_mut(0, 36864), mut wire_buf.items.slice_mut(0, 10240))
+            let counts: (u32, u32) = assert_valid_frame(packed, tri_buf.view_of(), wire_buf.view_of(), 800.0, 450.0)
+            assert counts.0 >= 40
+            assert counts.1 > 0
+        }
+    }
+    assert state_size_bytes() > 50000
+}
+
+test "scene 0 all 4 shapes and spring morphing" {
+    let eng: Vec<Engine3D> = make_test_engine()
+    let tri_buf: Vec<f32> = Vec.with_capacity<f32>(36864)
+    for _ in 0..36864u64 { tri_buf.push(0.0) }
+    let wire_buf: Vec<f32> = Vec.with_capacity<f32>(10240)
+    for _ in 0..10240u64 { wire_buf.push(0.0) }
+
+    set_scene_in_place(mut eng[0], SCENE_GEO)
+    for sh in 0..4u32 {
+        set_shape_in_place(mut eng[0], sh)
+        if sh > 0 {
+            assert eng[0].shape_morph.x < 0.1
+        }
+        // Step through morph spring
+        for _ in 0..45u64 {
+            let packed: u32 = render_zero_alloc(mut eng[0], 0.016667, 960.0, 540.0, mut tri_buf.items.slice_mut(0, 36864), mut wire_buf.items.slice_mut(0, 10240))
+            let counts: (u32, u32) = assert_valid_frame(packed, tri_buf.view_of(), wire_buf.view_of(), 960.0, 540.0)
+            assert counts.0 > 40
+        }
+        assert eng[0].shape_morph.x > 0.9
+    }
+}
+
+test "scene 1 all 5 spatial cards, carousel spring, and 180 flip" {
+    let eng: Vec<Engine3D> = make_test_engine()
+    let tri_buf: Vec<f32> = Vec.with_capacity<f32>(36864)
+    for _ in 0..36864u64 { tri_buf.push(0.0) }
+    let wire_buf: Vec<f32> = Vec.with_capacity<f32>(10240)
+    for _ in 0..10240u64 { wire_buf.push(0.0) }
+
+    set_scene_in_place(mut eng[0], SCENE_CARDS)
+    for card in 0..5u32 {
+        set_card_in_place(mut eng[0], card)
+        for _ in 0..40u64 {
+            let packed: u32 = render_zero_alloc(mut eng[0], 0.016667, 960.0, 540.0, mut tri_buf.items.slice_mut(0, 36864), mut wire_buf.items.slice_mut(0, 10240))
+            let counts: (u32, u32) = assert_valid_frame(packed, tri_buf.view_of(), wire_buf.view_of(), 960.0, 540.0)
+            assert counts.0 > 120
+            assert counts.1 > 20
+        }
+        assert abs_f32(eng[0].card_focus.x - card.to_f32()) < 0.08
+    }
+
+    // Flip 180 degrees and verify spring reaches 1.0, then flip back to 0.0
+    flip_card_in_place(mut eng[0])
+    for _ in 0..45u64 {
+        let packed: u32 = render_zero_alloc(mut eng[0], 0.016667, 960.0, 540.0, mut tri_buf.items.slice_mut(0, 36864), mut wire_buf.items.slice_mut(0, 10240))
+        let _c: (u32, u32) = assert_valid_frame(packed, tri_buf.view_of(), wire_buf.view_of(), 960.0, 540.0)
+    }
+    assert eng[0].card_flip.x > 0.92
+
+    flip_card_in_place(mut eng[0])
+    for _ in 0..45u64 {
+        let packed: u32 = render_zero_alloc(mut eng[0], 0.016667, 960.0, 540.0, mut tri_buf.items.slice_mut(0, 36864), mut wire_buf.items.slice_mut(0, 10240))
+        let _c: (u32, u32) = assert_valid_frame(packed, tri_buf.view_of(), wire_buf.view_of(), 960.0, 540.0)
+    }
+    assert eng[0].card_flip.x < 0.08
+}
+
+test "scene 2 outrun BPM cruise, banking, audio reactivity, palettes, and reset view" {
+    let eng: Vec<Engine3D> = make_test_engine()
+    let tri_buf: Vec<f32> = Vec.with_capacity<f32>(36864)
+    for _ in 0..36864u64 { tri_buf.push(0.0) }
+    let wire_buf: Vec<f32> = Vec.with_capacity<f32>(10240)
+    for _ in 0..10240u64 { wire_buf.push(0.0) }
+
+    set_scene_in_place(mut eng[0], SCENE_OUTRUN)
+    set_param_in_place(mut eng[0], P_BPM, 140.0)
+    set_param_in_place(mut eng[0], P_BANK_TARGET, 0.75)
+    set_param_in_place(mut eng[0], P_AUDIO_KICK, 0.95)
+    set_param_in_place(mut eng[0], P_AUDIO_LEVEL, 0.80)
+
+    let scroll0: f32 = eng[0].outrun_scroll
+    for pal in 0..4u32 {
+        set_palette_in_place(mut eng[0], pal)
+        for _ in 0..10u64 {
+            let packed: u32 = render_zero_alloc(mut eng[0], 0.016667, 960.0, 540.0, mut tri_buf.items.slice_mut(0, 36864), mut wire_buf.items.slice_mut(0, 10240))
+            let counts: (u32, u32) = assert_valid_frame(packed, tri_buf.view_of(), wire_buf.view_of(), 960.0, 540.0)
+            assert counts.0 > 200
+            assert counts.1 > 20
+        }
+    }
+    assert eng[0].outrun_scroll > scroll0 + 4.0
+    assert eng[0].kick_smooth > 0.7
+    assert eng[0].bank_angle.x > 0.5
+
+    // Reset view springs bank back to 0 and zoom back to 1
+    set_param_in_place(mut eng[0], P_ZOOM_TARGET, 1.65)
+    reset_view_in_place(mut eng[0])
+    for _ in 0..45u64 {
+        let packed: u32 = render_zero_alloc(mut eng[0], 0.016667, 960.0, 540.0, mut tri_buf.items.slice_mut(0, 36864), mut wire_buf.items.slice_mut(0, 10240))
+        let _c: (u32, u32) = assert_valid_frame(packed, tri_buf.view_of(), wire_buf.view_of(), 960.0, 540.0)
+    }
+    assert abs_f32(eng[0].bank_angle.x) < 0.05
+    assert abs_f32(eng[0].zoom.x - 1.0) < 0.05
+}

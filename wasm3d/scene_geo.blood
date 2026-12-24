@@ -1,0 +1,512 @@
+namespace prism3d_wasm
+
+// ============================================================================
+// Scene 0 — 3D Geometry & Motion Studio (4 Morphing Shapes + 4D Hypercube)
+// Audio-reactive: kick breathes scale/displacement & boosts Fresnel rim glow!
+// ============================================================================
+
+priv const GEO_NU: u64 = 28
+priv const GEO_NV: u64 = 18
+
+/// Exact analytical distance to a regular icosahedron along unit direction `d`.
+priv fn eval_icosahedron(d: Vec3, t: f32, kick: f32) -> (Vec3, Vec3) {
+    let phi: f32 = 1.61803399
+    let inv_phi: f32 = 0.61803399
+    let inv_s3: f32 = 0.57735027
+
+    let ax: f32 = abs_f32(d.x)
+    let ay: f32 = abs_f32(d.y)
+    let az: f32 = abs_f32(d.z)
+    let sx: f32 = if d.x >= 0.0 { 1.0 } else { -1.0 }
+    let sy: f32 = if d.y >= 0.0 { 1.0 } else { -1.0 }
+    let sz: f32 = if d.z >= 0.0 { 1.0 } else { -1.0 }
+
+    let dot0: f32 = (ax + ay + az) * inv_s3
+    let dot1: f32 = (ay * inv_phi + az * phi) * inv_s3
+    let dot2: f32 = (ax * inv_phi + ay * phi) * inv_s3
+    let dot3: f32 = (ax * phi + az * inv_phi) * inv_s3
+
+    let best_dot: f32 = dot0
+    let fn_x: f32 = sx * inv_s3
+    let fn_y: f32 = sy * inv_s3
+    let fn_z: f32 = sz * inv_s3
+
+    if dot1 > best_dot {
+        best_dot = dot1
+        fn_x = 0.0
+        fn_y = sy * inv_phi * inv_s3
+        fn_z = sz * phi * inv_s3
+    }
+    if dot2 > best_dot {
+        best_dot = dot2
+        fn_x = sx * inv_phi * inv_s3
+        fn_y = sy * phi * inv_s3
+        fn_z = 0.0
+    }
+    if dot3 > best_dot {
+        best_dot = dot3
+        fn_x = sx * phi * inv_s3
+        fn_y = 0.0
+        fn_z = sz * inv_phi * inv_s3
+    }
+
+    let pulse: f32 = 1.0 + 0.03 * sin_f32(t * 2.2) + 0.10 * kick
+    let r: f32 = (1.36 * pulse) / max_f32(0.50, best_dot)
+    (v3_scale(d, r), v3(fn_x, fn_y, fn_z))
+}
+
+/// Evaluates any of the 4 shapes on a shared (u, v) in [0, 1] x [0, 1] domain.
+priv fn eval_geo_pos(shape: u32, u: f32, v: f32, t: f32, kick: f32, level: f32) -> Vec3 {
+    let theta: f32 = u * TAU
+    let sc_th: (f32, f32) = sin_cos_f32(theta)
+    let s_th: f32 = sc_th.0
+    let c_th: f32 = sc_th.1
+    let breathe: f32 = 1.0 + 0.11 * kick + 0.03 * level
+
+    if shape == SHAPE_TORUS {
+        let phi: f32 = -v * TAU
+        let sc_ph: (f32, f32) = sin_cos_f32(phi)
+        let s_ph: f32 = sc_ph.0
+        let c_ph: f32 = sc_ph.1
+        let wave: f32 = (0.14 + 0.05 * kick) * sin_f32(3.0 * theta + t * 1.45)
+        let ridge: f32 = (0.075 + 0.035 * level) * cos_f32(5.0 * phi - 2.0 * theta + t * 2.15)
+        let r_maj: f32 = (1.24 + wave) * breathe
+        let r_min: f32 = (0.49 + ridge) * (1.0 + 0.08 * kick)
+        let ring: f32 = r_maj + r_min * c_ph
+        let px: f32 = ring * c_th
+        let py: f32 = r_min * s_ph + 0.11 * sin_f32(2.0 * theta - t * 1.1)
+        let pz: f32 = ring * s_th
+        rot_x(v3(px, py, pz), 0.32)
+    } else if shape == SHAPE_ICOSA {
+        let phi: f32 = 0.015 + v * (PI - 0.03)
+        let sc_ph: (f32, f32) = sin_cos_f32(phi)
+        let d: Vec3 = v3(sc_ph.0 * c_th, sc_ph.1, sc_ph.0 * s_th)
+        eval_icosahedron(d, t, kick).0
+    } else if shape == SHAPE_SPHERE {
+        let phi: f32 = 0.015 + v * (PI - 0.03)
+        let sc_ph: (f32, f32) = sin_cos_f32(phi)
+        let d: Vec3 = v3(sc_ph.0 * c_th, sc_ph.1, sc_ph.0 * s_th)
+        let disp: f32 = 1.0 + 0.38 * kick + 0.15 * level
+        let h1: f32 = 0.22 * disp * sin_f32(4.0 * d.x + t * 1.75) * cos_f32(4.0 * d.y - t * 1.35)
+        let h2: f32 = 0.14 * disp * sin_f32(5.0 * d.z + t * 2.25)
+        let h3: f32 = 0.07 * cos_f32(7.0 * (d.x - d.z) + t * 2.75)
+        let r: f32 = (1.32 + h1 + h2 + h3) * (1.0 + 0.07 * kick)
+        v3_scale(d, r)
+    } else {
+        let phi: f32 = 0.015 + v * (PI - 0.03)
+        let sc_ph: (f32, f32) = sin_cos_f32(phi)
+        let d: Vec3 = v3(sc_ph.0 * c_th, sc_ph.1, sc_ph.0 * s_th)
+        let m: f32 = max_f32(abs_f32(d.x), max_f32(abs_f32(d.y), abs_f32(d.z)))
+        let r: f32 = (1.08 * breathe) / max_f32(0.42, m)
+        v3_scale(d, r)
+    }
+}
+
+priv fn eval_morphed_pos(prev_s: u32, curr_s: u32, morph: f32, u: f32, v: f32, t: f32, kick: f32, level: f32) -> Vec3 {
+    if prev_s == curr_s || morph >= 0.999 {
+        return eval_geo_pos(curr_s, u, v, t, kick, level)
+    }
+    if morph <= 0.001 {
+        return eval_geo_pos(prev_s, u, v, t, kick, level)
+    }
+    let a: Vec3 = eval_geo_pos(prev_s, u, v, t, kick, level)
+    let b: Vec3 = eval_geo_pos(curr_s, u, v, t, kick, level)
+    v3_lerp(a, b, morph)
+}
+
+priv fn emit_floor_shadow(
+    mut s: Engine3D,
+    pal: PaletteColors,
+    yaw: f32,
+    pitch: f32,
+    dist: f32,
+    kick: f32,
+    blend: f32,
+    cx: f32,
+    cy: f32,
+    focal: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let segs: u64 = 18
+    let y_floor: f32 = -2.18
+    let rad: f32 = 2.15 + 0.18 * kick
+    let center_v: Vec3 = v3_add(rot_orbit(v3(0.0, y_floor, 0.0), yaw, pitch), v3(0.0, 0.0, dist))
+    let pc: ProjPt = project_pt(center_v, cx, cy, focal)
+    if pc.vis == 0 { return }
+
+    let c_in: Color4 = col_rgb(
+        pal.primary.r * (0.30 + 0.22 * kick),
+        pal.primary.g * (0.28 + 0.16 * kick),
+        pal.primary.b * (0.42 + 0.20 * kick),
+        0.30 + 0.12 * kick,
+    )
+    let c_out: Color4 = col_rgb(pal.bg_bot.r, pal.bg_bot.g, pal.bg_bot.b, 0.0)
+
+    for i in 0..segs {
+        let a0: f32 = (i.to_f32() / segs.to_f32()) * TAU
+        let a1: f32 = ((i + 1).to_f32() / segs.to_f32()) * TAU
+        let sc0: (f32, f32) = sin_cos_f32(a0)
+        let sc1: (f32, f32) = sin_cos_f32(a1)
+        let v0: Vec3 = v3_add(rot_orbit(v3(sc0.1 * rad, y_floor, sc0.0 * rad), yaw, pitch), v3(0.0, 0.0, dist))
+        let v1: Vec3 = v3_add(rot_orbit(v3(sc1.1 * rad, y_floor, sc1.0 * rad), yaw, pitch), v3(0.0, 0.0, dist))
+        let p0: ProjPt = project_pt(v0, cx, cy, focal)
+        let p1: ProjPt = project_pt(v1, cx, cy, focal)
+        if p0.vis != 0 && p1.vis != 0 && tri_in_viewport(pc.sx, pc.sy, p0.sx, p0.sy, p1.sx, p1.sy, vp_w, vp_h) {
+            let depth: f32 = (pc.z + p0.z + p1.z) * 0.33333334 + 0.65
+            stage_tri(mut s, pc.sx, pc.sy, p0.sx, p0.sy, p1.sx, p1.sy, c_in, c_out, c_out, blend, depth)
+        }
+    }
+}
+
+priv fn emit_orbital_rings(
+    mut s: Engine3D,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    pal: PaletteColors,
+    yaw: f32,
+    pitch: f32,
+    dist: f32,
+    t: f32,
+    kick: f32,
+    blend: f32,
+    cx: f32,
+    cy: f32,
+    focal: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let segs: u64 = 32
+    let r1: f32 = 2.38 + 0.14 * kick
+    let r2: f32 = 2.68 + 0.18 * kick
+    let col1: Color4 = col_alpha(pal.wire, (0.46 + 0.30 * kick) * blend)
+    let col2: Color4 = col_alpha(pal.accent, (0.38 + 0.32 * kick) * blend)
+    let col_floor: Color4 = col_alpha(pal.secondary, (0.30 + 0.22 * kick) * blend)
+    let glow1: f32 = 0.45 + 0.40 * kick
+    let glow2: f32 = 0.50 + 0.42 * kick
+
+    for i in 0..segs {
+        let a0: f32 = (i.to_f32() / segs.to_f32()) * TAU + t * 0.25
+        let a1: f32 = ((i + 1).to_f32() / segs.to_f32()) * TAU + t * 0.25
+        let sc0: (f32, f32) = sin_cos_f32(a0)
+        let sc1: (f32, f32) = sin_cos_f32(a1)
+
+        let q0: Vec3 = rot_z(rot_x(v3(sc0.1 * r1, 0.0, sc0.0 * r1), 0.52), 0.35 + t * 0.12)
+        let q1: Vec3 = rot_z(rot_x(v3(sc1.1 * r1, 0.0, sc1.0 * r1), 0.52), 0.35 + t * 0.12)
+        let w0: Vec3 = v3_add(rot_orbit(q0, yaw, pitch), v3(0.0, 0.0, dist))
+        let w1: Vec3 = v3_add(rot_orbit(q1, yaw, pitch), v3(0.0, 0.0, dist))
+        push_wire_3d(mut s, mut wire_buf, max_wires, w0, w1, cx, cy, focal, col1, 1.2 + 0.5 * kick, glow1, vp_w, vp_h)
+
+        if i % 2 == 0 {
+            let u0: Vec3 = rot_z(rot_x(v3(sc0.1 * r2, 0.0, sc0.0 * r2), -0.68), -0.45 - t * 0.09)
+            let u1: Vec3 = rot_z(rot_x(v3(sc1.1 * r2, 0.0, sc1.0 * r2), -0.68), -0.45 - t * 0.09)
+            let z0: Vec3 = v3_add(rot_orbit(u0, yaw, pitch), v3(0.0, 0.0, dist))
+            let z1: Vec3 = v3_add(rot_orbit(u1, yaw, pitch), v3(0.0, 0.0, dist))
+            push_wire_3d(mut s, mut wire_buf, max_wires, z0, z1, cx, cy, focal, col2, 1.05 + 0.4 * kick, glow2, vp_w, vp_h)
+        }
+
+        if i < 24 {
+            let fa0: f32 = (i.to_f32() / 24.0) * TAU
+            let fa1: f32 = ((i + 1).to_f32() / 24.0) * TAU
+            let fsc0: (f32, f32) = sin_cos_f32(fa0)
+            let fsc1: (f32, f32) = sin_cos_f32(fa1)
+            let fr: f32 = 2.18 + 0.14 * kick
+            let fp0: Vec3 = v3_add(rot_orbit(v3(fsc0.1 * fr, -2.18, fsc0.0 * fr), yaw, pitch), v3(0.0, 0.0, dist))
+            let fp1: Vec3 = v3_add(rot_orbit(v3(fsc1.1 * fr, -2.18, fsc1.0 * fr), yaw, pitch), v3(0.0, 0.0, dist))
+            push_wire_3d(mut s, mut wire_buf, max_wires, fp0, fp1, cx, cy, focal, col_floor, 1.0, 0.30 + 0.35 * kick, vp_w, vp_h)
+        }
+    }
+}
+
+/// Renders the true 4D Tesseract (16 vertices, 24 translucent glass faces, 32 glowing 4D edges).
+priv fn emit_hypercube_4d(
+    mut s: Engine3D,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    pal: PaletteColors,
+    t: f32,
+    yaw: f32,
+    pitch: f32,
+    bob_y: f32,
+    dist: f32,
+    lighting: f32,
+    kick: f32,
+    hyper_w: f32,
+    blend: f32,
+    cx: f32,
+    cy: f32,
+    focal: f32,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    s.extra_count = 0
+    let axw: f32 = t * 0.72
+    let azw: f32 = t * 0.46
+    let ayw: f32 = t * 0.28
+    let h_scale: f32 = 2.38 * (1.0 + 0.11 * kick)
+
+    for idx in 0..16u64 {
+        let bx: f32 = if (idx & 1) != 0 { 1.0 } else { -1.0 }
+        let by: f32 = if (idx & 2) != 0 { 1.0 } else { -1.0 }
+        let bz: f32 = if (idx & 4) != 0 { 1.0 } else { -1.0 }
+        let bw: f32 = if (idx & 8) != 0 { 1.0 } else { -1.0 }
+        let p4: Vec4 = rot4_yw(rot4_zw(rot4_xw(v4(bx, by, bz, bw), axw), azw), ayw)
+        let p3: Vec3 = proj4_to_3(p4, 3.05, h_scale)
+        let pv: Vec3 = v3_add(rot_orbit(p3, yaw, pitch), v3(0.0, bob_y, dist))
+        s.extra_pts[idx] = pv
+    }
+    s.extra_count = 16
+
+    let pair_a: [u64; 6] = [0, 0, 0, 1, 1, 2]
+    let pair_b: [u64; 6] = [1, 2, 3, 2, 3, 3]
+    let other_a: [u64; 6] = [2, 1, 1, 0, 0, 0]
+    let other_b: [u64; 6] = [3, 3, 2, 3, 2, 1]
+    let rim_str: f32 = 0.90 + 0.55 * kick
+
+    for p_idx in 0..6u64 {
+        let bit_a: u64 = 1u64 << pair_a[p_idx]
+        let bit_b: u64 = 1u64 << pair_b[p_idx]
+        let bit_oa: u64 = 1u64 << other_a[p_idx]
+        let bit_ob: u64 = 1u64 << other_b[p_idx]
+
+        for f_idx in 0..4u64 {
+            let base: u64 = (if (f_idx & 1) != 0 { bit_oa } else { 0u64 }) | (if (f_idx & 2) != 0 { bit_ob } else { 0u64 })
+            let i0: u64 = base
+            let i1: u64 = base | bit_a
+            let i2: u64 = base | bit_a | bit_b
+            let i3: u64 = base | bit_b
+
+            let v0: Vec3 = s.extra_pts[i0]
+            let v1: Vec3 = s.extra_pts[i1]
+            let v2: Vec3 = s.extra_pts[i2]
+            let v3p: Vec3 = s.extra_pts[i3]
+
+            let s0: ProjPt = project_pt(v0, cx, cy, focal)
+            let s1: ProjPt = project_pt(v1, cx, cy, focal)
+            let s2: ProjPt = project_pt(v2, cx, cy, focal)
+            let s3: ProjPt = project_pt(v3p, cx, cy, focal)
+            if s0.vis == 0 || s1.vis == 0 || s2.vis == 0 || s3.vis == 0 { continue }
+
+            let e1: Vec3 = v3_sub(v1, v0)
+            let e2: Vec3 = v3_sub(v3p, v0)
+            let fn_raw: Vec3 = v3_norm(v3_cross(e1, e2))
+            let ctr: Vec3 = v3_scale(v3_add(v3_add(v0, v1), v3_add(v2, v3p)), 0.25)
+            let to_cam: Vec3 = v3_norm(v3_neg(ctr))
+            let fn_v: Vec3 = if v3_dot(fn_raw, to_cam) < 0.0 { v3_neg(fn_raw) } else { fn_raw }
+
+            let is_w_face: bool = pair_b[p_idx] == 3
+            let is_inner: bool = (base & 8) == 0 && !is_w_face
+            let tint_a: Color4 = if is_inner {
+                pal.accent
+            } else if is_w_face {
+                pal.secondary
+            } else {
+                pal.primary
+            }
+            let tint_b: Color4 = if is_w_face { pal.primary } else { pal.secondary }
+
+            let ndv: f32 = clamp01(v3_dot(fn_v, to_cam))
+            let glass_alpha: f32 = (0.18 + 0.24 * (1.0 - ndv) + 0.08 * kick) * hyper_w
+
+            let c0: Color4 = shade_studio(tint_a, pal.secondary, pal.accent, pal.highlight, fn_v, v0, lighting, 0.85, rim_str, glass_alpha)
+            let c1: Color4 = shade_studio(col_lerp(tint_a, tint_b, 0.45), pal.primary, pal.accent, pal.highlight, fn_v, v1, lighting, 0.85, rim_str, glass_alpha)
+            let c2: Color4 = shade_studio(tint_b, pal.accent, pal.primary, pal.highlight, fn_v, v2, lighting, 0.85, rim_str, glass_alpha)
+            let c3: Color4 = shade_studio(col_lerp(tint_a, tint_b, 0.65), pal.secondary, pal.highlight, pal.highlight, fn_v, v3p, lighting, 0.85, rim_str, glass_alpha)
+
+            if tri_in_viewport(s0.sx, s0.sy, s1.sx, s1.sy, s2.sx, s2.sy, vp_w, vp_h) {
+                stage_tri(mut s, s0.sx, s0.sy, s1.sx, s1.sy, s2.sx, s2.sy, c0, c1, c2, blend, (s0.z + s1.z + s2.z) * 0.33333334)
+            }
+            if tri_in_viewport(s0.sx, s0.sy, s2.sx, s2.sy, s3.sx, s3.sy, vp_w, vp_h) {
+                stage_tri(mut s, s0.sx, s0.sy, s2.sx, s2.sy, s3.sx, s3.sy, c0, c2, c3, blend, (s0.z + s2.z + s3.z) * 0.33333334)
+            }
+        }
+    }
+
+    // All 32 glowing 4D hypercube edges
+    for i in 0..16u64 {
+        for bit in 0..4u64 {
+            let mask: u64 = 1u64 << bit
+            if (i & mask) == 0 {
+                let j: u64 = i | mask
+                let a: Vec3 = s.extra_pts[i]
+                let b: Vec3 = s.extra_pts[j]
+                let col: Color4 = if bit == 3 {
+                    col_alpha(pal.accent, 0.90 * hyper_w * blend)
+                } else if (i & 8) == 0 {
+                    col_alpha(pal.highlight, 0.95 * hyper_w * blend)
+                } else {
+                    col_alpha(pal.wire, 0.92 * hyper_w * blend)
+                }
+                let width: f32 = (if bit == 3 { 1.65 } else if (i & 8) == 0 { 2.0 } else { 2.25 }) + 0.45 * kick
+                let glow: f32 = 0.72 + 0.28 * kick
+                push_wire_3d(mut s, mut wire_buf, max_wires, a, b, cx, cy, focal, col, width, glow, vp_w, vp_h)
+            }
+        }
+    }
+}
+
+/// Builds Scene 0 (Geometry & Motion Studio) into `s.staged_tris` & `wire_buf`.
+pub fn build_scene_geo(
+    mut s: Engine3D,
+    mut wire_buf: [f32],
+    max_wires: u32,
+    pal: PaletteColors,
+    vp_w: f32,
+    vp_h: f32,
+) {
+    let cx: f32 = vp_w * 0.5
+    let cy: f32 = vp_h * 0.50
+    let zoom: f32 = clamp_f32(s.zoom.x, 0.55, 1.85)
+    let focal: f32 = min_f32(vp_w, vp_h) * 0.94 * zoom
+    let dist: f32 = 5.15
+    let t: f32 = s.time_s
+    let yaw: f32 = s.yaw.x + s.auto_yaw_offset + s.hover_nx.x * 0.16
+    let pitch: f32 = clamp_f32(s.pitch.x - s.hover_ny.x * 0.12, -1.25, 1.25)
+    let kick: f32 = s.kick_smooth
+    let level: f32 = s.level_smooth
+    let bob_y: f32 = 0.08 * sin_f32(t * 1.35) + 0.04 * kick
+    let morph: f32 = smoothstep_f32(0.0, 1.0, clamp01(s.shape_morph.x))
+    let lighting: f32 = clamp_f32(s.lighting, 0.2, 1.6)
+    let blend: f32 = clamp01(s.scene_blend.x)
+
+    emit_floor_shadow(mut s, pal, yaw, pitch, dist, kick, blend, cx, cy, focal, vp_w, vp_h)
+    emit_orbital_rings(mut s, mut wire_buf, max_wires, pal, yaw, pitch, dist, t, kick, blend, cx, cy, focal, vp_w, vp_h)
+
+    let hyper_w: f32 = if s.shape == SHAPE_HYPERCUBE && s.prev_shape == SHAPE_HYPERCUBE {
+        1.0
+    } else if s.shape == SHAPE_HYPERCUBE {
+        morph
+    } else if s.prev_shape == SHAPE_HYPERCUBE {
+        1.0 - morph
+    } else {
+        0.0
+    }
+
+    if hyper_w > 0.03 {
+        emit_hypercube_4d(mut s, mut wire_buf, max_wires, pal, t, yaw, pitch, bob_y, dist, lighting, kick, hyper_w, blend, cx, cy, focal, vp_w, vp_h)
+    }
+
+    let surf_alpha: f32 = 1.0 - hyper_w
+    if surf_alpha <= 0.02 {
+        return
+    }
+
+    s.vert_count = 0
+    let stride: u64 = GEO_NU + 1
+    let eps: f32 = 0.004
+
+    let ico_w: f32 = if s.shape == SHAPE_ICOSA && s.prev_shape == SHAPE_ICOSA {
+        1.0
+    } else if s.shape == SHAPE_ICOSA {
+        morph
+    } else if s.prev_shape == SHAPE_ICOSA {
+        1.0 - morph
+    } else {
+        0.0
+    }
+    let rim_strength: f32 = 0.88 + 0.72 * kick + 0.22 * level
+
+    for iv in 0..=GEO_NV {
+        let vf: f32 = iv.to_f32() / GEO_NV.to_f32()
+        for iu in 0..=GEO_NU {
+            let uf: f32 = iu.to_f32() / GEO_NU.to_f32()
+            let pos_obj: Vec3 = eval_morphed_pos(s.prev_shape, s.shape, morph, uf, vf, t, kick, level)
+            let pu_pos: Vec3 = eval_morphed_pos(s.prev_shape, s.shape, morph, uf + eps, vf, t, kick, level)
+            let pu_neg: Vec3 = eval_morphed_pos(s.prev_shape, s.shape, morph, uf - eps, vf, t, kick, level)
+            let pv_pos: Vec3 = eval_morphed_pos(s.prev_shape, s.shape, morph, uf, min_f32(0.999, vf + eps), t, kick, level)
+            let pv_neg: Vec3 = eval_morphed_pos(s.prev_shape, s.shape, morph, uf, max_f32(0.001, vf - eps), t, kick, level)
+
+            let dpdu: Vec3 = v3_sub(pu_pos, pu_neg)
+            let dpdv: Vec3 = v3_sub(pv_pos, pv_neg)
+            let nrm_obj: Vec3 = v3_norm(v3_cross(dpdu, dpdv))
+
+            if ico_w > 0.05 {
+                let phi: f32 = 0.015 + vf * (PI - 0.03)
+                let theta: f32 = uf * TAU
+                let sc_ph: (f32, f32) = sin_cos_f32(phi)
+                let sc_th: (f32, f32) = sin_cos_f32(theta)
+                let d: Vec3 = v3(sc_ph.0 * sc_th.1, sc_ph.1, sc_ph.0 * sc_th.0)
+                let ico_res: (Vec3, Vec3) = eval_icosahedron(d, t, kick)
+                nrm_obj = v3_norm(v3_lerp(nrm_obj, ico_res.1, ico_w * 0.88))
+            }
+
+            let pos_view: Vec3 = v3_add(rot_orbit(pos_obj, yaw, pitch), v3(0.0, bob_y, dist))
+            let nrm_view: Vec3 = v3_norm(rot_orbit(nrm_obj, yaw, pitch))
+            let pr: ProjPt = project_pt(pos_view, cx, cy, focal)
+
+            let phase: f32 = 0.5 + 0.5 * sin_f32(uf * TAU * 2.0 + vf * PI + t * 0.9)
+            let band: f32 = 0.5 + 0.5 * cos_f32(pos_obj.y * 1.4 - t * 0.6)
+            let base0: Color4 = col_lerp(pal.primary, pal.secondary, phase * 0.78)
+            let base: Color4 = col_lerp(base0, pal.accent, band * 0.32)
+
+            let spec_str: f32 = (if ico_w > 0.5 { 1.15 } else { 0.85 }) + 0.25 * kick
+            let shaded: Color4 = shade_studio(
+                base,
+                pal.secondary,
+                pal.accent,
+                pal.highlight,
+                nrm_view,
+                pos_view,
+                lighting,
+                spec_str,
+                rim_strength,
+                surf_alpha,
+            )
+
+            let v_idx: u64 = s.vert_count.to_u64()
+            if v_idx < MAX_VERTS {
+                s.verts[v_idx] = Vert3D {
+                    pos: pos_view
+                    nrm: nrm_view
+                    sx: pr.sx
+                    sy: pr.sy
+                    z: pr.z
+                    col: shaded
+                    u: uf
+                    v: vf
+                    vis: pr.vis
+                }
+                s.vert_count += 1
+            }
+        }
+    }
+
+    let wire_col: Color4 = col_alpha(pal.wire, 0.74 * surf_alpha * blend)
+    let wire_glow: f32 = 0.45 + 0.35 * kick
+
+    for iv in 0..GEO_NV {
+        let row0: u64 = iv * stride
+        let row1: u64 = (iv + 1) * stride
+        for iu in 0..GEO_NU {
+            let a: Vert3D = s.verts[row0 + iu]
+            let b: Vert3D = s.verts[row0 + iu + 1]
+            let c: Vert3D = s.verts[row1 + iu + 1]
+            let d: Vert3D = s.verts[row1 + iu]
+
+            if a.vis == 0 || b.vis == 0 || c.vis == 0 || d.vis == 0 { continue }
+
+            let ctr1: Vec3 = v3_scale(v3_add(a.pos, v3_add(b.pos, c.pos)), 0.33333334)
+            let fn1: Vec3 = v3_norm(v3_add(a.nrm, v3_add(b.nrm, c.nrm)))
+            let front1: bool = v3_dot(fn1, v3_norm(v3_neg(ctr1))) > -0.06
+            if front1 && tri_in_viewport(a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, vp_w, vp_h) {
+                stage_tri(mut s, a.sx, a.sy, b.sx, b.sy, c.sx, c.sy, a.col, b.col, c.col, blend, (a.z + b.z + c.z) * 0.33333334)
+            }
+
+            let ctr2: Vec3 = v3_scale(v3_add(a.pos, v3_add(c.pos, d.pos)), 0.33333334)
+            let fn2: Vec3 = v3_norm(v3_add(a.nrm, v3_add(c.nrm, d.nrm)))
+            let front2: bool = v3_dot(fn2, v3_norm(v3_neg(ctr2))) > -0.06
+            if front2 && tri_in_viewport(a.sx, a.sy, c.sx, c.sy, d.sx, d.sy, vp_w, vp_h) {
+                stage_tri(mut s, a.sx, a.sy, c.sx, c.sy, d.sx, d.sy, a.col, c.col, d.col, blend, (a.z + c.z + d.z) * 0.33333334)
+            }
+
+            if s.wireframe != 0 && (front1 || front2) {
+                if iv % 2 == 0 {
+                    push_wire_clipped(mut s, mut wire_buf, max_wires, a.sx, a.sy, b.sx, b.sy, wire_col, 1.05, wire_glow, vp_w, vp_h)
+                }
+                if iu % 2 == 0 {
+                    push_wire_clipped(mut s, mut wire_buf, max_wires, a.sx, a.sy, d.sx, d.sy, wire_col, 1.05, wire_glow, vp_w, vp_h)
+                }
+            }
+        }
+    }
+}
