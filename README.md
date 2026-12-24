@@ -1,6 +1,5 @@
 # VICE-86 — Miami Synthwave 1986 Hardware Synthesizer
 
-**Crafted by 141 Labs • Powered by Zero-GC Blood WebAssembly**
 
 VICE-86 is a tactile, 1986-era polyphonic analog synthesizer and LinnDrum rhythm workstation inspired by Miami Vice / Leonida neon nights and classic Roland Juno-106 / Jupiter-8 hardware. Its entire real-time DSP engine is written in **[Blood](https://github.com/141labs/blood)** and compiled to standalone `wasm32-unknown-unknown` WebAssembly running inside a Web Audio `AudioWorklet` with **zero garbage collection pauses and zero heap allocations** during audio rendering.
 
